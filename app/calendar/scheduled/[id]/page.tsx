@@ -72,6 +72,7 @@ export default function EditScheduledWorkoutPage() {
         scheduledDate: date,
         scheduledTime: time === '' ? null : time,
         notes: notes.trim() === '' ? null : notes.trim(),
+        previousDate: item.scheduledDate,
       });
       router.push(`/calendar/day/${date}`);
     } catch {
