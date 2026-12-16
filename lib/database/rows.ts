@@ -32,6 +32,8 @@ export interface ScheduledWorkoutRow {
   skip_reason: string | null;
   resulting_session_id: string | null;
   notes: string | null;
+  /** Manual order within the day; null = not arranged. Optional so rows read before migration 0004 still type-check. */
+  sort_order?: number | null;
   created_at: string;
   updated_at: string;
 }

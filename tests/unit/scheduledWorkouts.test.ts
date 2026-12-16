@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { buildCalendarItems } from '@/lib/calendar/items';
+import { compareScheduled } from '@/lib/calendar/order';
 import {
   deleteScheduledWorkout,
+  reorderScheduledWorkouts,
+  rescheduleWorkout,
   listScheduledWorkoutsBetween,
   listScheduledWorkoutsOnDate,
   updateScheduledWorkout,
@@ -30,6 +33,7 @@ function scheduled(over: Partial<ScheduledWorkout>): ScheduledWorkout {
     skipReason: null,
     resultingSessionId: null,
     notes: null,
+    sortOrder: null,
     createdAt: '2026-11-01T00:00:00.000Z',
     updatedAt: '2026-11-01T00:00:00.000Z',
     ...over,
@@ -124,6 +128,7 @@ describe('updateScheduledWorkout', () => {
       scheduledDate: '2026-11-21',
       scheduledTime: '07:30',
       notes: 'hotel gym',
+      previousDate: '2026-11-21', // same day: keeps its manual position, so no sort_order in the update
     });
     expect((client.from as unknown as ReturnType<typeof vi.fn>).mock.calls[0]).toEqual(['scheduled_workouts']);
     const update = calls.find(([n]) => n === 'update')!;
@@ -138,3 +143,66 @@ describe('updateScheduledWorkout', () => {
     expect(calls).toContainEqual(['eq', ['status', 'scheduled']]);
   });
 });
+
+describe('manual order within a day', () => {
+  const updates = (calls: Array<[string, unknown[]]>) => calls.filter(([n]) => n === 'update').map(([, a]) => a[0]);
+
+  it('reorderScheduledWorkouts writes positions 0..n-1, one row each, by id', async () => {
+    const { client, calls } = fakeClient();
+    await reorderScheduledWorkouts(client, ['c', 'a', 'b']);
+    expect(updates(calls)).toEqual([{ sort_order: 0 }, { sort_order: 1 }, { sort_order: 2 }]);
+    expect(calls.filter(([n]) => n === 'eq').map(([, a]) => a)).toEqual([['id', 'c'], ['id', 'a'], ['id', 'b']]);
+  });
+
+  it('reorderScheduledWorkouts reports a failure instead of swallowing it', async () => {
+    const { client } = fakeClient({ error: new Error('column does not exist') });
+    await expect(reorderScheduledWorkouts(client, ['a', 'b'])).rejects.toThrow('column does not exist');
+  });
+
+  it('moving to another day clears the manual position; a time-only change keeps it', async () => {
+    const moved = fakeClient({ data: { ...rowFor(scheduled({})) } });
+    await rescheduleWorkout(moved.client, 'x', '2026-11-25', null, '2026-11-20');
+    expect(updates(moved.calls)[0]).toEqual({ scheduled_date: '2026-11-25', scheduled_time: null, sort_order: null });
+
+    const sameDay = fakeClient({ data: { ...rowFor(scheduled({})) } });
+    await rescheduleWorkout(sameDay.client, 'x', '2026-11-20', '08:00', '2026-11-20');
+    expect(updates(sameDay.calls)[0]).toEqual({ scheduled_date: '2026-11-20', scheduled_time: '08:00' });
+
+    const unknown = fakeClient({ data: { ...rowFor(scheduled({})) } });
+    await rescheduleWorkout(unknown.client, 'x', '2026-11-20', '08:00'); // e.g. a voice command: day unknown
+    expect(updates(unknown.calls)[0]).toEqual({ scheduled_date: '2026-11-20', scheduled_time: '08:00', sort_order: null });
+  });
+
+  it('orders a day: arranged workouts first (your order beats start time), then by time, no time last', () => {
+    const w = (id: string, sortOrder: number | null, scheduledTime: string | null, createdAt = '2026-11-01T00:00:00.000Z') =>
+      scheduled({ id, sortOrder, scheduledTime, createdAt });
+    const list = [w('late-no-order', null, '06:00'), w('second', 1, '05:00'), w('first', 0, '20:00'), w('untimed', null, null), w('mid', null, '12:00')];
+    expect([...list].sort(compareScheduled).map((x) => x.id)).toEqual(['first', 'second', 'late-no-order', 'mid', 'untimed']);
+  });
+
+  it('keeps days in date order, and ties by when they were added', () => {
+    const a = scheduled({ id: 'a', scheduledDate: '2026-11-21', createdAt: '2026-11-02T00:00:00.000Z' });
+    const b = scheduled({ id: 'b', scheduledDate: '2026-11-20', createdAt: '2026-11-03T00:00:00.000Z' });
+    const c = scheduled({ id: 'c', scheduledDate: '2026-11-20', createdAt: '2026-11-01T00:00:00.000Z' });
+    expect([a, b, c].sort(compareScheduled).map((x) => x.id)).toEqual(['c', 'b', 'a']);
+  });
+
+  it('calendar views show what you did first, then planned workouts in your order', () => {
+    const items = buildCalendarItems(
+      [
+        scheduled({ id: 'p2', title: 'Second', sortOrder: 1, scheduledTime: '05:00' }),
+        scheduled({ id: 'p1', title: 'First', sortOrder: 0, scheduledTime: '20:00' }),
+      ],
+      [],
+    );
+    expect(items.get('2026-11-20')!.map((i) => i.title)).toEqual(['First', 'Second']);
+  });
+});
+
+function rowFor(row: ScheduledWorkout) {
+  return {
+    id: row.id, user_id: row.userId, template_id: null, workout_snapshot: row.workoutSnapshot, title: row.title,
+    scheduled_date: row.scheduledDate, scheduled_time: row.scheduledTime, timezone: null, status: 'scheduled',
+    skip_reason: null, resulting_session_id: null, notes: null, sort_order: null, created_at: row.createdAt, updated_at: row.updatedAt,
+  };
+}

@@ -1,4 +1,5 @@
 import type { ScheduledWorkout, WorkoutSession } from '@/lib/workout/schema';
+import { compareNullsLast } from './order';
 
 export type CalendarItemStatus = 'scheduled' | 'completed' | 'partial' | 'skipped' | 'cancelled';
 
@@ -9,6 +10,8 @@ export interface CalendarItem {
   date: string; // YYYY-MM-DD, local calendar date
   time: string | null;
   status: CalendarItemStatus;
+  /** Manual position within the day for a scheduled workout (null = not arranged, and for sessions). */
+  sortOrder?: number | null;
 }
 
 function localDateOnly(iso: string): string {
@@ -43,6 +46,7 @@ export function buildCalendarItems(scheduled: ScheduledWorkout[], sessions: Work
       date: s.scheduledDate,
       time: s.scheduledTime,
       status: s.status,
+      sortOrder: s.sortOrder,
     });
   }
 
@@ -58,8 +62,16 @@ export function buildCalendarItems(scheduled: ScheduledWorkout[], sessions: Work
     });
   }
 
+  // What you did comes first (by the time you did it), then what is still planned in the order
+  // you arranged (falling back to start time, untimed last). Same order as the day page.
   for (const list of map.values()) {
-    list.sort((a, b) => (a.time ?? '').localeCompare(b.time ?? ''));
+    list.sort((a, b) => {
+      if (a.kind !== b.kind) return a.kind === 'session' ? -1 : 1;
+      if (a.kind === 'session') return (a.time ?? '').localeCompare(b.time ?? '');
+      return (
+        compareNullsLast(a.sortOrder ?? null, b.sortOrder ?? null) || compareNullsLast(a.time, b.time)
+      );
+    });
   }
   return map;
 }

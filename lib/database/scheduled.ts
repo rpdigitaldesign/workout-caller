@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { WorkoutSchema, type ScheduledWorkout, type Workout } from '@/lib/workout/schema';
 import { migrateWorkout } from '@/lib/workout/migrate';
 import type { ScheduledWorkoutRow } from './rows';
+import { compareScheduled } from '@/lib/calendar/order';
 
 function toDomain(row: ScheduledWorkoutRow): ScheduledWorkout {
   return {
@@ -17,6 +18,7 @@ function toDomain(row: ScheduledWorkoutRow): ScheduledWorkout {
     skipReason: row.skip_reason,
     resultingSessionId: row.resulting_session_id,
     notes: row.notes,
+    sortOrder: row.sort_order ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -105,16 +107,26 @@ export async function getScheduledWorkout(client: SupabaseClient, id: string): P
   return data ? toDomain(data as ScheduledWorkoutRow) : null;
 }
 
+/**
+ * A workout's manual position only means something within its own day, so moving it to a
+ * different day clears it (it joins the end of the new day). Passing the day it is moving
+ * FROM lets a time-only change keep its place; without it the position is always cleared.
+ */
+function sortOrderPatch(previousDate: string | undefined, newDate: string): { sort_order: null } | Record<string, never> {
+  return previousDate !== undefined && previousDate === newDate ? {} : { sort_order: null };
+}
+
 /** Reschedule changes only date/time — never the workout content. */
 export async function rescheduleWorkout(
   client: SupabaseClient,
   id: string,
   scheduledDate: string,
   scheduledTime: string | null,
+  previousDate?: string,
 ): Promise<ScheduledWorkout> {
   const { data, error } = await client
     .from('scheduled_workouts')
-    .update({ scheduled_date: scheduledDate, scheduled_time: scheduledTime })
+    .update({ scheduled_date: scheduledDate, scheduled_time: scheduledTime, ...sortOrderPatch(previousDate, scheduledDate) })
     .eq('id', id)
     .select()
     .single();
@@ -157,6 +169,8 @@ export interface UpdateScheduledWorkoutInput {
   scheduledDate: string;
   scheduledTime: string | null;
   notes: string | null;
+  /** The day it was on before this edit; lets an edit that keeps the day keep its manual position. */
+  previousDate?: string;
 }
 
 /**
@@ -177,6 +191,7 @@ export async function updateScheduledWorkout(
       scheduled_date: input.scheduledDate,
       scheduled_time: input.scheduledTime,
       notes: input.notes,
+      ...sortOrderPatch(input.previousDate, input.scheduledDate),
     })
     .eq('id', id)
     .eq('status', 'scheduled')
@@ -217,7 +232,7 @@ export async function listScheduledWorkoutsBetween(
     .lte('scheduled_date', endDate)
     .order('scheduled_date', { ascending: true });
   if (error) throw error;
-  return (data as ScheduledWorkoutRow[]).map(toDomain);
+  return (data as ScheduledWorkoutRow[]).map(toDomain).sort(compareScheduled);
 }
 
 export interface UpcomingOptions {
@@ -239,7 +254,7 @@ export async function listUpcomingScheduledWorkouts(
     .order('scheduled_date', { ascending: true })
     .limit(options.limit ?? 5);
   if (error) throw error;
-  return (data as ScheduledWorkoutRow[]).map(toDomain);
+  return (data as ScheduledWorkoutRow[]).map(toDomain).sort(compareScheduled);
 }
 
 export async function listScheduledWorkoutsOnDate(
@@ -255,5 +270,17 @@ export async function listScheduledWorkoutsOnDate(
     .neq('status', 'cancelled') // legacy rows from the old "cancel"; hidden, not deleted
     .order('scheduled_time', { ascending: true, nullsFirst: false });
   if (error) throw error;
-  return (data as ScheduledWorkoutRow[]).map(toDomain);
+  return (data as ScheduledWorkoutRow[]).map(toDomain).sort(compareScheduled);
+}
+
+/**
+ * Saves a new manual order for one day's workouts: the first id gets position 0, the next 1, and
+ * so on. Pass every workout shown for that day. Needs migration 0004 (`sort_order`).
+ */
+export async function reorderScheduledWorkouts(client: SupabaseClient, orderedIds: string[]): Promise<void> {
+  const results = await Promise.all(
+    orderedIds.map((id, index) => client.from('scheduled_workouts').update({ sort_order: index }).eq('id', id)),
+  );
+  const failed = results.find((r) => r.error);
+  if (failed?.error) throw failed.error;
 }

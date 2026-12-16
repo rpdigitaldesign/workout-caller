@@ -130,6 +130,8 @@ export const ScheduledWorkoutSchema = z.object({
   skipReason: z.string().trim().max(LIMITS.NOTES_MAX).nullable().default(null),
   resultingSessionId: z.uuid().nullable().default(null),
   notes: z.string().trim().max(LIMITS.NOTES_MAX).nullable().default(null),
+  // Position among the day's workouts when arranged by hand; null = not arranged (see lib/calendar/order.ts).
+  sortOrder: z.number().int().nonnegative().nullable().default(null),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
