@@ -13,7 +13,7 @@ import { WorkoutSchema, type Workout } from '@/lib/workout/schema';
 import { loadDraft, saveDraft, type WorkoutDraft } from '@/lib/workout/draftStore';
 import { createSupabaseBrowserClient } from '@/lib/database/supabaseClient';
 import { createTemplate } from '@/lib/database/templates';
-import { scheduleWorkout } from '@/lib/database/scheduled';
+import { scheduleWorkoutOnDates } from '@/lib/database/scheduled';
 import { useAuthUser } from '@/hooks/useAuthUser';
 
 export default function ReviewWorkoutPage() {
@@ -144,14 +144,14 @@ export default function ReviewWorkoutPage() {
         open={scheduling}
         workoutTitle={workout.title || 'Untitled Workout'}
         onClose={() => setScheduling(false)}
-        onConfirm={async ({ date, time, notes }) => {
+        onConfirm={async ({ dates, time, notes }) => {
           if (!user) return setError('Sign in to schedule workouts.');
           const client = createSupabaseBrowserClient();
-          await scheduleWorkout(client, {
+          await scheduleWorkoutOnDates(client, {
             userId: user.id,
             workoutSnapshot: workout,
             title: workout.title || 'Untitled Workout',
-            scheduledDate: date,
+            dates,
             scheduledTime: time,
             notes,
           });

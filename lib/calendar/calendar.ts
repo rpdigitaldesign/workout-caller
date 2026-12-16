@@ -105,6 +105,11 @@ export function getWeekDays(
   return days;
 }
 
+/** Day of the week for a YYYY-MM-DD date: 0 = Sunday … 6 = Saturday (timezone-independent). */
+export function weekdayOfDateStr(dateStr: string): number {
+  return dayOfWeekYMD(parseDateOnly(dateStr));
+}
+
 export function addDaysToDateStr(dateStr: string, delta: number): string {
   const result = addDaysYMD(parseDateOnly(dateStr), delta);
   return toDateStr(result.y, result.m, result.d);

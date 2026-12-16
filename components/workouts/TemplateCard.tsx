@@ -11,7 +11,7 @@ import { ScheduleSheet } from '@/components/calendar/ScheduleSheet';
 import { useAuthUser } from '@/hooks/useAuthUser';
 import { createSupabaseBrowserClient } from '@/lib/database/supabaseClient';
 import { deleteTemplate, duplicateTemplate } from '@/lib/database/templates';
-import { scheduleWorkout } from '@/lib/database/scheduled';
+import { scheduleWorkoutOnDates } from '@/lib/database/scheduled';
 import { describeLastDone, type TemplateUsage } from '@/lib/workout/templateList';
 import { saveDraft } from '@/lib/workout/draftStore';
 import type { ModifyWorkoutResult, WorkoutTemplate } from '@/lib/workout/schema';
@@ -152,15 +152,15 @@ export function TemplateCard({
         open={scheduling}
         workoutTitle={template.workout.title}
         onClose={() => setScheduling(false)}
-        onConfirm={async ({ date, time, notes }) => {
+        onConfirm={async ({ dates, time, notes }) => {
           if (!user) return;
           const client = createSupabaseBrowserClient();
-          await scheduleWorkout(client, {
+          await scheduleWorkoutOnDates(client, {
             userId: user.id,
             templateId: template.id,
             workoutSnapshot: template.workout,
             title: template.workout.title,
-            scheduledDate: date,
+            dates,
             scheduledTime: time,
             notes,
           });

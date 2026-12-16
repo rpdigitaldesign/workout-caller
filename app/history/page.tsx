@@ -9,7 +9,7 @@ import { ScheduleSheet } from '@/components/calendar/ScheduleSheet';
 import { useAuthUser } from '@/hooks/useAuthUser';
 import { createSupabaseBrowserClient } from '@/lib/database/supabaseClient';
 import { listRecentSessions } from '@/lib/database/sessions';
-import { scheduleWorkout } from '@/lib/database/scheduled';
+import { scheduleWorkoutOnDates } from '@/lib/database/scheduled';
 import { saveDraft } from '@/lib/workout/draftStore';
 import type { WorkoutSession } from '@/lib/workout/schema';
 import { formatDuration } from '@/lib/workout/duration';
@@ -80,15 +80,15 @@ function SessionCard({ session }: { session: WorkoutSession }) {
         open={scheduling}
         workoutTitle={session.title}
         onClose={() => setScheduling(false)}
-        onConfirm={async ({ date, time, notes }) => {
+        onConfirm={async ({ dates, time, notes }) => {
           if (!user) return;
           const client = createSupabaseBrowserClient();
-          await scheduleWorkout(client, {
+          await scheduleWorkoutOnDates(client, {
             userId: user.id,
             templateId: session.templateId,
             workoutSnapshot: session.workoutSnapshot,
             title: session.title,
-            scheduledDate: date,
+            dates,
             scheduledTime: time,
             notes,
           });
