@@ -57,6 +57,48 @@ export async function scheduleWorkout(
   return toDomain(data as ScheduledWorkoutRow);
 }
 
+/** Most days one "schedule on several days" action may create (12 weeks, every day, with a little room). */
+export const MAX_SCHEDULE_DATES = 90;
+
+export interface ScheduleOnDatesInput extends Omit<CreateScheduledWorkoutInput, 'scheduledDate'> {
+  dates: string[];
+}
+
+/**
+ * Schedules the same workout on several days. Each day becomes its own independent copy
+ * (its own snapshot), exactly as if you had scheduled them one by one — editing,
+ * rescheduling or deleting one never touches the others. All copies go in with ONE insert,
+ * so either every day is scheduled or (on an error) none is.
+ */
+export async function scheduleWorkoutOnDates(
+  client: SupabaseClient,
+  input: ScheduleOnDatesInput,
+): Promise<ScheduledWorkout[]> {
+  const dates = [...new Set(input.dates)].sort();
+  if (dates.length === 0) throw new Error('Pick at least one day to schedule.');
+  if (dates.length > MAX_SCHEDULE_DATES) throw new Error(`You can schedule at most ${MAX_SCHEDULE_DATES} days at once.`);
+  if (dates.some((d) => !/^\d{4}-\d{2}-\d{2}$/.test(d))) throw new Error('One of the dates is not valid.');
+
+  const { data, error } = await client
+    .from('scheduled_workouts')
+    .insert(
+      dates.map((date) => ({
+        user_id: input.userId,
+        template_id: input.templateId ?? null,
+        workout_snapshot: input.workoutSnapshot,
+        title: input.title,
+        scheduled_date: date,
+        scheduled_time: input.scheduledTime ?? null,
+        timezone: input.timezone ?? null,
+        notes: input.notes ?? null,
+        status: 'scheduled',
+      })),
+    )
+    .select();
+  if (error) throw error;
+  return (data as ScheduledWorkoutRow[]).map(toDomain);
+}
+
 export async function getScheduledWorkout(client: SupabaseClient, id: string): Promise<ScheduledWorkout | null> {
   const { data, error } = await client.from('scheduled_workouts').select().eq('id', id).maybeSingle();
   if (error) throw error;

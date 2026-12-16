@@ -8,7 +8,7 @@ import { ScheduleSheet } from './ScheduleSheet';
 import { useAuthUser } from '@/hooks/useAuthUser';
 import { createSupabaseBrowserClient } from '@/lib/database/supabaseClient';
 import { listAllTemplates } from '@/lib/database/templates';
-import { scheduleWorkout } from '@/lib/database/scheduled';
+import { scheduleWorkoutOnDates } from '@/lib/database/scheduled';
 import type { WorkoutTemplate } from '@/lib/workout/schema';
 
 export function QuickAddSheet({ open, date, onClose, onScheduled }: { open: boolean; date: string; onClose: () => void; onScheduled: () => void }) {
@@ -33,15 +33,15 @@ export function QuickAddSheet({ open, date, onClose, onScheduled }: { open: bool
           setSelected(null);
           onClose();
         }}
-        onConfirm={async ({ date: d, time, notes }) => {
+        onConfirm={async ({ dates, time, notes }) => {
           if (!user) return;
           const client = createSupabaseBrowserClient();
-          await scheduleWorkout(client, {
+          await scheduleWorkoutOnDates(client, {
             userId: user.id,
             templateId: selected.id,
             workoutSnapshot: selected.workout,
             title: selected.workout.title,
-            scheduledDate: d,
+            dates,
             scheduledTime: time,
             notes,
           });
