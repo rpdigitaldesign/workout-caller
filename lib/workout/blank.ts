@@ -14,6 +14,7 @@ export function blankWorkout(): Workout {
         durationSeconds: 30,
         reps: null,
         restAfterSeconds: 30,
+        weightLb: null,
         notes: null,
         announce: null,
       },

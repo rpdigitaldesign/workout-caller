@@ -38,6 +38,7 @@ function newStep(section: StepSection): WorkoutStep {
     durationSeconds: 30,
     reps: null,
     restAfterSeconds: DEFAULT_REST_SECONDS[section],
+    weightLb: null,
     notes: null,
     announce: null,
   };

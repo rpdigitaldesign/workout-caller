@@ -6,8 +6,8 @@ import { v4 as uuid } from 'uuid';
 import { useWorkoutTimer } from '@/hooks/useWorkoutTimer';
 import { useLeaveGuard } from '@/hooks/useLeaveGuard';
 import { useSetResults } from '@/hooks/useSetResults';
-import { segmentSetKey } from '@/lib/workout/setResults';
-import type { Segment } from '@/lib/workout/engine';
+import { resolveSetResults, segmentSetKey } from '@/lib/workout/setResults';
+import { buildSegments, type Segment } from '@/lib/workout/engine';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useWakeLock } from '@/hooks/useWakeLock';
 import { useSpeechSettings } from '@/hooks/useSpeechSettings';
@@ -137,6 +137,10 @@ export function ActiveRun({ runId, workout, templateId, scheduledWorkoutId, isRe
       }
 
       const status = snapshot.completionReason === 'early' ? 'partial' : 'completed';
+      // Sets you did not log are recorded at the exercise's planned weight (if it has one).
+      // Finished = every segment is done; ended early = everything before the one in progress.
+      const completedSegments = snapshot.completionReason === 'early' ? Math.max(0, snapshot.segmentIndex) : snapshot.totalSegments;
+      const finalSetResults = resolveSetResults(buildSegments(workout), sets.results, completedSegments);
       const client = createSupabaseBrowserClient();
       try {
         const { synced } = await completeWorkoutSession(client, {
@@ -151,7 +155,7 @@ export function ActiveRun({ runId, workout, templateId, scheduledWorkoutId, isRe
           actualDurationSeconds: Math.round(snapshot.elapsedTotalMs / 1000),
           completedIntervals: snapshot.segmentIndex + 1,
           totalIntervals: snapshot.totalSegments,
-          setResults: sets.results,
+          setResults: finalSetResults,
         });
         setSaveState(synced ? 'synced' : 'queued');
       } catch {

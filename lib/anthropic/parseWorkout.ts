@@ -14,6 +14,7 @@ function attachIds(ai: AiWorkout): Workout {
       durationSeconds: s.durationSeconds,
       reps: s.reps ?? null,
       restAfterSeconds: s.restAfterSeconds ?? null,
+      weightLb: null,
       notes: s.notes ?? null,
       announce: null,
     }));

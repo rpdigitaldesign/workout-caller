@@ -4,7 +4,7 @@ import { estimateWorkoutDuration, formatDuration } from '@/lib/workout/duration'
 import type { Workout, WorkoutStep } from '@/lib/workout/schema';
 
 function step(name: string, durationSeconds: number | null, restAfterSeconds: number | null = null): WorkoutStep {
-  return { id: uuid(), name, durationSeconds, reps: null, restAfterSeconds, notes: null, announce: null };
+  return { id: uuid(), name, durationSeconds, reps: null, restAfterSeconds, weightLb: null, notes: null, announce: null };
 }
 
 function makeWorkout(overrides: Partial<Workout> = {}): Workout {

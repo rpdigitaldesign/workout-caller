@@ -68,9 +68,9 @@ export function buildLastWeightsByName(rows: Array<{ set_results: unknown }>): M
 }
 
 /**
- * What to pre-fill for a set: the most recent weight logged for the same exercise earlier in
- * this workout (e.g. the previous round), otherwise last time's weight; null if neither exists.
- * `logged` is in the order the sets were logged.
+ * What to pre-fill for a set: the weight planned for the exercise in the workout; otherwise the
+ * most recent weight logged for the same exercise earlier in this workout (e.g. the previous
+ * round), otherwise last time's weight; null if none exists. `logged` is in the order logged.
  */
 export function suggestWeight(
   segment: Segment,
@@ -78,6 +78,7 @@ export function suggestWeight(
   lastByName: Map<string, number>,
 ): number | null {
   if (segment.kind !== 'exercise' || segment.stepId === null) return null;
+  if (segment.weightLb !== null) return segment.weightLb;
   for (let i = logged.length - 1; i >= 0; i--) {
     const r = logged[i]!;
     if (r.stepId === segment.stepId && r.origin === segment.origin) return r.weightLb;
@@ -104,4 +105,32 @@ export function formatWeights(weights: number[]): string {
   if (weights.length === 1) return `${fmt(weights[0]!)} lb`;
   if (weights.every((w) => w === weights[0])) return `${weights.length} × ${fmt(weights[0]!)} lb`;
   return `${weights.map(fmt).join(', ')} lb`;
+}
+
+/**
+ * The weights to save with a finished (or ended-early) workout. Walks the sets that were
+ * actually completed in order: a set you logged keeps the weight you logged; a set you did
+ * not log is recorded at the exercise's planned weight (if it has one). Exercises with
+ * neither are left out. Anything logged for a set outside the completed range (e.g. the
+ * set in progress when you ended) is kept too.
+ * `completedCount` is how many segments, from the start, were completed.
+ */
+export function resolveSetResults(segments: Segment[], logged: SetResult[], completedCount: number): SetResult[] {
+  const loggedByKey = new Map(logged.map((r) => [setKey(r), r]));
+  const used = new Set<string>();
+  const out: SetResult[] = [];
+  for (const segment of segments.slice(0, Math.max(0, completedCount))) {
+    const key = segmentSetKey(segment);
+    if (key === null) continue;
+    const entry = loggedByKey.get(key);
+    if (entry) {
+      out.push(entry);
+      used.add(key);
+    } else if (segment.weightLb !== null) {
+      const planned = toSetResult(segment, segment.weightLb);
+      if (planned) out.push(planned);
+    }
+  }
+  for (const r of logged) if (!used.has(setKey(r))) out.push(r);
+  return out;
 }

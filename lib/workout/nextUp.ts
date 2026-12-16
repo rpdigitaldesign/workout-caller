@@ -1,5 +1,6 @@
 import type { Segment, TimerSnapshot } from './engine';
 import { formatDuration } from './duration';
+import { formatWeight } from './setResults';
 
 /** "12 reps", "0:45", or "" for an exercise with no amount set (the user advances it manually). */
 export function formatSegmentAmount(segment: Segment): string {
@@ -9,8 +10,8 @@ export function formatSegmentAmount(segment: Segment): string {
 }
 
 function nameWithAmount(segment: Segment): string {
-  const amount = formatSegmentAmount(segment);
-  return amount ? `${segment.name} · ${amount}` : segment.name;
+  const parts = [segment.name, formatSegmentAmount(segment), segment.weightLb !== null ? formatWeight(segment.weightLb) : ''];
+  return parts.filter(Boolean).join(' · ');
 }
 
 /**

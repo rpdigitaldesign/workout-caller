@@ -12,6 +12,7 @@ import {
   groupSetResults,
   parseSetResults,
   parseWeightInput,
+  resolveSetResults,
   segmentSetKey,
   setKey,
   suggestWeight,
@@ -20,7 +21,7 @@ import {
 import { createSession } from '@/lib/database/sessions';
 
 const seg = (over: Partial<Segment> = {}): Segment => ({
-  key: 'k', origin: 'main', kind: 'exercise', name: 'Goblet Squat', durationSeconds: null, reps: 10, announce: null,
+  key: 'k', origin: 'main', kind: 'exercise', name: 'Goblet Squat', durationSeconds: null, reps: 10, weightLb: null, announce: null,
   stepId: 'step-1', roundNumber: 1, ...over,
 });
 const res = (over: Partial<SetResult> = {}): SetResult => ({
@@ -138,7 +139,7 @@ describe('history grouping', () => {
 
 describe('engine previousSegment', () => {
   it('during a rest, is the exercise that was just finished', () => {
-    const step = (name: string, rest: number | null) => ({ id: crypto.randomUUID(), name, durationSeconds: 30, reps: null, restAfterSeconds: rest, notes: null, announce: null });
+    const step = (name: string, rest: number | null) => ({ id: crypto.randomUUID(), name, durationSeconds: 30, reps: null, restAfterSeconds: rest, weightLb: null, notes: null, announce: null });
     const engine = new WorkoutEngine(
       { title: 'W', rounds: 1, roundRestSeconds: null, warmup: [], steps: [step('Squats', 20), step('Plank', null)], cooldown: [], notes: null, tags: [] },
       { getReadySeconds: 0 },
@@ -183,5 +184,44 @@ describe('saving a session', () => {
     await createSession(client, base);
     expect('set_results' in inserted[0]!).toBe(false);
     expect('set_results' in inserted[1]!).toBe(false);
+  });
+});
+
+describe('planned weights', () => {
+  const planned = (over: Partial<Segment> = {}) => seg({ weightLb: 45, ...over });
+
+  it('suggestWeight starts at the planned weight, ahead of earlier rounds and last time', () => {
+    const earlier = [res({ stepId: 'step-1', weightLb: 50 })];
+    expect(suggestWeight(planned(), earlier, new Map([['goblet squat', 30]]))).toBe(45);
+    // no planned weight: old behaviour (earlier round, then last time)
+    expect(suggestWeight(seg(), earlier, new Map())).toBe(50);
+    expect(suggestWeight(seg(), [], new Map([['goblet squat', 30]]))).toBe(30);
+  });
+
+  it('resolveSetResults fills unlogged completed sets with the planned weight, in workout order', () => {
+    const segments = [
+      planned({ key: 'a', stepId: 'a', name: 'Squat', roundNumber: 1 }),
+      seg({ key: 'r', kind: 'rest', stepId: null, name: 'Rest', durationSeconds: 30, reps: null }),
+      planned({ key: 'b', stepId: 'b', name: 'Press', roundNumber: 1, weightLb: 20 }),
+      seg({ key: 'c', stepId: 'c', name: 'Plank', weightLb: null }), // no planned weight, never logged
+    ];
+    const logged = [res({ stepId: 'b', name: 'Press', weightLb: 25, round: 1 })];
+    const out = resolveSetResults(segments, logged, 4);
+    expect(out.map((r) => [r.name, r.weightLb])).toEqual([['Squat', 45], ['Press', 25]]);
+  });
+
+  it('only counts sets that were actually completed when ended early', () => {
+    const segments = [
+      planned({ key: 'a', stepId: 'a', name: 'Squat' }),
+      planned({ key: 'b', stepId: 'b', name: 'Press' }),
+    ];
+    expect(resolveSetResults(segments, [], 1).map((r) => r.name)).toEqual(['Squat']);
+    expect(resolveSetResults(segments, [], 0)).toEqual([]);
+  });
+
+  it('keeps a weight logged for the set in progress when you ended', () => {
+    const segments = [planned({ key: 'a', stepId: 'a', name: 'Squat' }), planned({ key: 'b', stepId: 'b', name: 'Press' })];
+    const logged = [res({ stepId: 'b', name: 'Press', weightLb: 22.5, round: 1 })];
+    expect(resolveSetResults(segments, logged, 1).map((r) => [r.name, r.weightLb])).toEqual([['Squat', 45], ['Press', 22.5]]);
   });
 });

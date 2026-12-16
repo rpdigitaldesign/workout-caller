@@ -4,7 +4,9 @@ import { useRef, useState } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { WorkoutStep } from '@/lib/workout/schema';
-import { LIMITS } from '@/lib/workout/schema';
+import { LIMITS, MAX_SET_WEIGHT_LB } from '@/lib/workout/schema';
+import { clampWeight } from '@/lib/workout/setResults';
+import { defaultTimeUnit, secondsToUnitValue, unitValueToSeconds, type AmountUnit } from '@/lib/workout/stepAmount';
 
 export type StepSection = 'warmup' | 'main' | 'cooldown';
 
@@ -31,32 +33,36 @@ export function StepRow({ step, section, onChange, onDelete, onDuplicate }: Step
     transition,
   };
 
-  // Both null means the amount is genuinely unspecified (e.g. an AI parse
-  // that couldn't tell from the source text). In that case there is no data
-  // to derive a unit from, so which unit is currently being edited is local
-  // UI state (`pendingUnit`) rather than something read off the step —
-  // otherwise switching the selector while unspecified would be a no-op,
-  // since neither field would ever become non-null to reflect the choice.
-  const [pendingUnit, setPendingUnit] = useState<'reps' | 'seconds'>('seconds');
+  // The unit being edited. Reps vs. time comes from the data; which TIME unit (sec/min) is
+  // local UI state, chosen once when the row opens (a 10-minute walk reopens as "10 min") and
+  // then only changed by the unit selector — never re-derived while typing, or typing "90"
+  // seconds would flip the box to "1.5 min" under your fingers. When the amount is genuinely
+  // unspecified (both null, e.g. an AI parse that couldn't tell) there is no data to read a
+  // unit from, so the choice also covers that case and nothing is invented.
+  const [chosenUnit, setChosenUnit] = useState<AmountUnit>(() =>
+    step.reps !== null ? 'reps' : step.durationSeconds !== null ? defaultTimeUnit(step.durationSeconds) : 'seconds',
+  );
   const hasAmount = step.reps !== null || step.durationSeconds !== null;
-  const unit: 'reps' | 'seconds' = hasAmount ? (step.reps !== null ? 'reps' : 'seconds') : pendingUnit;
-  const amountValue = unit === 'reps' ? step.reps : step.durationSeconds;
+  const unit: AmountUnit = step.reps !== null ? 'reps' : step.durationSeconds !== null && chosenUnit === 'reps' ? 'seconds' : chosenUnit;
+  const amountValue =
+    unit === 'reps' ? step.reps : step.durationSeconds === null ? null : secondsToUnitValue(step.durationSeconds, unit);
 
-  const handleUnitChange = (nextUnit: 'reps' | 'seconds') => {
+  const handleUnitChange = (nextUnit: AmountUnit) => {
     if (nextUnit === unit) return;
+    setChosenUnit(nextUnit);
     if (!hasAmount) {
-      // Nothing to carry over — just remember which unit the (still-empty)
-      // input should write into, and focus it. Never invent a default.
-      setPendingUnit(nextUnit);
+      // Nothing to carry over — just remember which unit the (still-empty) input writes into.
       requestAnimationFrame(() => amountInputRef.current?.focus());
       return;
     }
-    // Carry an existing concrete value across when switching units.
     if (nextUnit === 'reps') {
-      onChange({ ...step, reps: step.durationSeconds, durationSeconds: null });
-    } else {
-      onChange({ ...step, durationSeconds: step.reps, reps: null });
+      // Carry the number you see across (10 min -> 10 reps).
+      const shown = amountValue ?? 1;
+      onChange({ ...step, reps: Math.min(LIMITS.MAX_REPS, Math.max(1, Math.round(shown))), durationSeconds: null });
+    } else if (unit === 'reps') {
+      onChange({ ...step, durationSeconds: unitValueToSeconds(step.reps ?? 1, nextUnit), reps: null });
     }
+    // sec <-> min only changes how the same duration is shown; the stored seconds stay as they are.
   };
 
   const handleAmountChange = (raw: string) => {
@@ -64,8 +70,18 @@ export function StepRow({ step, section, onChange, onDelete, onDuplicate }: Step
       onChange(unit === 'reps' ? { ...step, reps: null } : { ...step, durationSeconds: null });
       return;
     }
-    const parsed = Math.max(1, Math.floor(Number(raw)) || 1);
-    onChange(unit === 'reps' ? { ...step, reps: parsed } : { ...step, durationSeconds: parsed });
+    if (unit === 'reps') {
+      onChange({ ...step, reps: Math.max(1, Math.floor(Number(raw)) || 1) });
+      return;
+    }
+    const seconds = unitValueToSeconds(Number(raw), unit);
+    onChange({ ...step, durationSeconds: seconds ?? 1 });
+  };
+
+  const handleWeightChange = (raw: string) => {
+    const n = Number(raw);
+    // Blank (or 0) means "no planned weight".
+    onChange({ ...step, weightLb: raw === '' || !(n > 0) ? null : clampWeight(n) || null });
   };
 
   return (
@@ -114,10 +130,12 @@ export function StepRow({ step, section, onChange, onDelete, onDuplicate }: Step
         <div className="flex items-center gap-1">
           <input
             ref={amountInputRef}
-            aria-label={unit === 'reps' ? 'Reps' : 'Duration in seconds'}
+            aria-label={unit === 'reps' ? 'Reps' : unit === 'minutes' ? 'Duration in minutes' : 'Duration in seconds'}
             type="number"
-            min={1}
-            max={unit === 'reps' ? LIMITS.MAX_REPS : LIMITS.MAX_STEP_SECONDS}
+            inputMode={unit === 'minutes' ? 'decimal' : 'numeric'}
+            min={unit === 'minutes' ? 0.5 : 1}
+            step={unit === 'minutes' ? 'any' : 1}
+            max={unit === 'reps' ? LIMITS.MAX_REPS : unit === 'minutes' ? LIMITS.MAX_STEP_SECONDS / 60 : LIMITS.MAX_STEP_SECONDS}
             value={amountValue ?? ''}
             placeholder="—"
             onChange={(e) => handleAmountChange(e.target.value)}
@@ -126,11 +144,12 @@ export function StepRow({ step, section, onChange, onDelete, onDuplicate }: Step
           <select
             aria-label="Amount unit"
             value={unit}
-            onChange={(e) => handleUnitChange(e.target.value as 'reps' | 'seconds')}
+            onChange={(e) => handleUnitChange(e.target.value as AmountUnit)}
             className="focus-ring rounded-lg border border-border bg-bg px-2 py-1.5 text-sm"
           >
             <option value="reps">reps</option>
             <option value="seconds">sec</option>
+            <option value="minutes">min</option>
           </select>
         </div>
 
@@ -149,6 +168,23 @@ export function StepRow({ step, section, onChange, onDelete, onDuplicate }: Step
             className="focus-ring w-16 rounded-lg border border-border bg-bg px-2 py-1.5 text-sm"
           />
           <span>sec</span>
+        </div>
+
+        <div className="flex items-center gap-1 text-xs text-text-muted">
+          <span>Weight</span>
+          <input
+            aria-label="Planned weight in pounds"
+            type="number"
+            inputMode="decimal"
+            min={0}
+            step="any"
+            max={MAX_SET_WEIGHT_LB}
+            value={step.weightLb ?? ''}
+            placeholder="—"
+            onChange={(e) => handleWeightChange(e.target.value)}
+            className="focus-ring w-16 rounded-lg border border-border bg-bg px-2 py-1.5 text-sm"
+          />
+          <span>lb</span>
         </div>
       </div>
     </div>

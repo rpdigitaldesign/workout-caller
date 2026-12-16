@@ -21,6 +21,9 @@ export const LIMITS = {
   MAX_COMMAND_TEXT_CHARS: 500, // input cap for /api/parse-command
 } as const;
 
+/** Largest weight accepted for one set, in pounds (a sanity cap, not a recommendation). */
+export const MAX_SET_WEIGHT_LB = 2000;
+
 /**
  * An exercise has exactly one "amount" — reps OR duration, never both
  * (enforced by the refine below; both null remains valid, meaning the
@@ -46,6 +49,8 @@ export const WorkoutStepSchema = z
     durationSeconds: z.number().int().positive().max(LIMITS.MAX_STEP_SECONDS).nullable(),
     reps: z.number().int().positive().max(LIMITS.MAX_REPS).nullable().default(null),
     restAfterSeconds: z.number().int().nonnegative().max(LIMITS.MAX_STEP_SECONDS).nullable().default(null),
+    /** Optional planned weight in pounds. Pre-fills the weight logger and is recorded for each set if you log nothing. */
+    weightLb: z.number().positive().max(MAX_SET_WEIGHT_LB).nullable().default(null),
     notes: z.string().trim().max(LIMITS.NOTES_MAX).nullable().default(null),
     announce: z.string().trim().max(LIMITS.STEP_NAME_MAX).nullable().default(null),
   })
@@ -132,9 +137,6 @@ export type ScheduledWorkout = z.infer<typeof ScheduledWorkoutSchema>;
 
 export const SessionStatusEnum = z.enum(['completed', 'partial', 'abandoned']);
 export type SessionStatus = z.infer<typeof SessionStatusEnum>;
-
-/** Largest weight accepted for one set, in pounds (a sanity cap, not a recommendation). */
-export const MAX_SET_WEIGHT_LB = 2000;
 
 /**
  * The weight used for one set of one exercise during a session, in pounds. Identity is
