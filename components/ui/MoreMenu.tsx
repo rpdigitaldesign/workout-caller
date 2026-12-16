@@ -14,7 +14,16 @@ export interface MoreMenuItem {
  * one clear primary action plus one or two quiet buttons. At least 44x44px to tap.
  * Closes on selection, Escape, or a tap outside; Escape returns focus to the button.
  */
-export function MoreMenu({ items, label = 'More actions' }: { items: MoreMenuItem[]; label?: string }) {
+export function MoreMenu({
+  items,
+  label = 'More actions',
+  compact = false,
+}: {
+  items: MoreMenuItem[];
+  label?: string;
+  /** 40px instead of 44px, for tighter cards. */
+  compact?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -49,7 +58,7 @@ export function MoreMenu({ items, label = 'More actions' }: { items: MoreMenuIte
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="focus-ring inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-border bg-surface-raised text-text transition-colors hover:bg-border"
+        className={`focus-ring inline-flex ${compact ? 'min-h-10 min-w-10' : 'min-h-11 min-w-11'} items-center justify-center rounded-xl border border-border bg-surface-raised text-text transition-colors hover:bg-border`}
       >
         <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
           <circle cx="4" cy="10" r="1.6" />

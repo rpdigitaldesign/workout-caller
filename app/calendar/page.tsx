@@ -29,7 +29,7 @@ export default function CalendarPage() {
   const user = useAuthUser();
   const router = useRouter();
   const today = todayDateStr();
-  const [view, setView] = useState<ViewMode>('month');
+  const [view, setView] = useState<ViewMode>('week');
   const [filter, setFilter] = useState<Filter>('all');
   const [cursorDate, setCursorDate] = useState(today);
   const [dataVersion, setDataVersion] = useState(0);
@@ -98,7 +98,7 @@ export default function CalendarPage() {
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-2">
-          {(['month', 'week', 'agenda'] as const).map((v) => (
+          {(['week', 'month', 'agenda'] as const).map((v) => (
             <button
               key={v}
               onClick={() => setView(v)}
