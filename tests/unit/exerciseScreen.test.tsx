@@ -4,7 +4,7 @@ import { ExerciseScreen } from '@/components/workout-run/ExerciseScreen';
 import type { Segment, TimerSnapshot } from '@/lib/workout/engine';
 
 const segment = (over: Partial<Segment> = {}): Segment => ({
-  key: 'k', origin: 'main', kind: 'exercise', name: 'Push-ups', durationSeconds: null, reps: 12, announce: null,
+  key: 'k', origin: 'main', kind: 'exercise', name: 'Push-ups', durationSeconds: null, reps: 12, weightLb: null, announce: null,
   stepId: 's', roundNumber: 1, ...over,
 });
 const snapshot = (over: Partial<TimerSnapshot> = {}): TimerSnapshot => ({

@@ -1,6 +1,7 @@
 'use client';
 
-import { formatWeights, groupSetResults } from '@/lib/workout/setResults';
+import { formatWeight, formatWeights, groupSetResults } from '@/lib/workout/setResults';
+import { defaultTimeUnit, secondsToUnitValue } from '@/lib/workout/stepAmount';
 import { BackButton } from '@/components/ui/BackButton';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -10,8 +11,21 @@ import { getSession } from '@/lib/database/sessions';
 import type { WorkoutSession, WorkoutStep } from '@/lib/workout/schema';
 import { formatDuration } from '@/lib/workout/duration';
 
+/** "12 reps", "45 sec", "10 min" or "—", followed by the planned weight when there is one. */
+function describeAmount(step: WorkoutStep): string {
+  const base =
+    step.reps !== null
+      ? `${step.reps} reps`
+      : step.durationSeconds !== null
+        ? defaultTimeUnit(step.durationSeconds) === 'minutes'
+          ? `${secondsToUnitValue(step.durationSeconds, 'minutes')} min`
+          : `${step.durationSeconds} sec`
+        : '—';
+  return step.weightLb !== null ? `${base} · ${formatWeight(step.weightLb)}` : base;
+}
+
 function StepLine({ step }: { step: WorkoutStep }) {
-  const amount = step.reps !== null ? `${step.reps} reps` : step.durationSeconds !== null ? `${step.durationSeconds}s` : '—';
+  const amount = describeAmount(step);
   return (
     <li className="flex justify-between border-b border-border py-2 text-sm last:border-0">
       <span>{step.name}</span>

@@ -6,10 +6,10 @@ import type { Workout, WorkoutStep } from '@/lib/workout/schema';
 
 const T0 = 1_700_000_000_000;
 const timed = (name: string, seconds: number, rest: number | null = null): WorkoutStep => ({
-  id: uuid(), name, durationSeconds: seconds, reps: null, restAfterSeconds: rest, notes: null, announce: null,
+  id: uuid(), name, durationSeconds: seconds, reps: null, restAfterSeconds: rest, weightLb: null, notes: null, announce: null,
 });
 const reps = (name: string, n: number, rest: number | null = null): WorkoutStep => ({
-  id: uuid(), name, durationSeconds: null, reps: n, restAfterSeconds: rest, notes: null, announce: null,
+  id: uuid(), name, durationSeconds: null, reps: n, restAfterSeconds: rest, weightLb: null, notes: null, announce: null,
 });
 const workout = (steps: WorkoutStep[], over: Partial<Workout> = {}): Workout => ({
   title: 'W', rounds: 1, roundRestSeconds: null, warmup: [], steps, cooldown: [], notes: null, tags: [], ...over,
@@ -48,7 +48,7 @@ describe('engine nextExercise', () => {
 
 describe('describeNextUp', () => {
   const seg = (over: object) =>
-    ({ key: 'k', origin: 'main', kind: 'exercise', name: 'Squats', durationSeconds: null, reps: null, announce: null, stepId: null, roundNumber: 1, ...over }) as never;
+    ({ key: 'k', origin: 'main', kind: 'exercise', name: 'Squats', durationSeconds: null, reps: null, weightLb: null, announce: null, stepId: null, roundNumber: 1, ...over }) as never;
 
   it('names the next exercise with its reps', () => {
     expect(describeNextUp({ nextSegment: seg({ reps: 12 }), nextExercise: seg({ reps: 12 }) })).toBe('Squats · 12 reps');
@@ -68,5 +68,18 @@ describe('describeNextUp', () => {
   });
   it('is null when nothing remains', () => {
     expect(describeNextUp({ nextSegment: null, nextExercise: null })).toBeNull();
+  });
+});
+
+describe('planned weight in the next-up line', () => {
+  it('shows the weight after the amount, e.g. "Squats · 12 reps · 45 lb"', () => {
+    const squats = { ...reps('Squats', 12), weightLb: 45 };
+    const engine = new WorkoutEngine(workout([timed('Plank', 30, 20), squats]), { getReadySeconds: 0 });
+    expect(describeNextUp(engine.start(T0))).toBe('Rest 0:20, then Squats · 12 reps · 45 lb');
+  });
+
+  it('leaves it out for exercises with no planned weight', () => {
+    const engine = new WorkoutEngine(workout([timed('Plank', 30), reps('Push-ups', 12)]), { getReadySeconds: 0 });
+    expect(describeNextUp(engine.start(T0))).toBe('Push-ups · 12 reps');
   });
 });

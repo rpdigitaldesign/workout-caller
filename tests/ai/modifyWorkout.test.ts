@@ -22,8 +22,8 @@ const original: Workout = {
   roundRestSeconds: 60,
   warmup: [],
   steps: [
-    { id: uuid(), name: 'Goblet squats', durationSeconds: 40, reps: null, restAfterSeconds: 20, notes: null, announce: null },
-    { id: uuid(), name: 'Push-ups', durationSeconds: 30, reps: null, restAfterSeconds: 30, notes: null, announce: null },
+    { id: uuid(), name: 'Goblet squats', durationSeconds: 40, reps: null, restAfterSeconds: 20, weightLb: null, notes: null, announce: null },
+    { id: uuid(), name: 'Push-ups', durationSeconds: 30, reps: null, restAfterSeconds: 30, weightLb: null, notes: null, announce: null },
   ],
   cooldown: [],
   notes: null,

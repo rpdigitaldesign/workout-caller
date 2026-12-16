@@ -1,5 +1,6 @@
 import type { Workout, WorkoutStep } from '@/lib/workout/schema';
 import { Card } from '@/components/ui/Card';
+import { formatWeight } from '@/lib/workout/setResults';
 
 interface StepDiffRow {
   kind: 'unchanged' | 'changed' | 'added' | 'removed';
@@ -20,6 +21,7 @@ function diffStepLists(before: WorkoutStep[], after: WorkoutStep[]): StepDiffRow
       prior.name !== step.name ||
       prior.durationSeconds !== step.durationSeconds ||
       prior.reps !== step.reps ||
+      prior.weightLb !== step.weightLb ||
       prior.restAfterSeconds !== step.restAfterSeconds
     ) {
       rows.push({ kind: 'changed', before: prior, after: step });
@@ -36,9 +38,10 @@ function diffStepLists(before: WorkoutStep[], after: WorkoutStep[]): StepDiffRow
 }
 
 function describeStep(step: WorkoutStep): string {
-  if (step.reps !== null) return `${step.name} — ${step.reps} reps`;
-  if (step.durationSeconds !== null) return `${step.name} — ${step.durationSeconds} sec`;
-  return step.name;
+  const weight = step.weightLb !== null ? ` · ${formatWeight(step.weightLb)}` : '';
+  if (step.reps !== null) return `${step.name} — ${step.reps} reps${weight}`;
+  if (step.durationSeconds !== null) return `${step.name} — ${step.durationSeconds} sec${weight}`;
+  return `${step.name}${weight}`;
 }
 
 export function DiffPreview({ original, modified }: { original: Workout; modified: Workout }) {

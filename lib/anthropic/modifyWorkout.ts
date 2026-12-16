@@ -25,6 +25,8 @@ function attachIds(ai: AiWorkout, original: Workout): Workout {
         durationSeconds: s.durationSeconds,
         reps: s.reps ?? null,
         restAfterSeconds: s.restAfterSeconds ?? null,
+        // The AI never sees or sets weights, so keep the planned weight of the step it was matched to.
+        weightLb: originalAtSamePosition && originalAtSamePosition.id === keepId ? originalAtSamePosition.weightLb : null,
         notes: s.notes ?? null,
         announce: null,
       };

@@ -163,3 +163,23 @@ describe('WorkoutCommandSchema', () => {
     ).toBe(false);
   });
 });
+
+describe('planned weight on a step', () => {
+  it('is optional: steps without it parse with null (older saved workouts stay valid)', () => {
+    const parsed = WorkoutSchema.parse(validWorkout());
+    expect(parsed.steps.every((s) => s.weightLb === null)).toBe(true);
+  });
+
+  it('accepts a positive weight and rejects zero, negative and absurd values', () => {
+    const withWeight = (weightLb: number) => {
+      const w = validWorkout() as { steps: Array<Record<string, unknown>> };
+      w.steps[0]!.weightLb = weightLb;
+      return WorkoutSchema.safeParse(w).success;
+    };
+    expect(withWeight(45)).toBe(true);
+    expect(withWeight(27.5)).toBe(true);
+    expect(withWeight(0)).toBe(false);
+    expect(withWeight(-5)).toBe(false);
+    expect(withWeight(5000)).toBe(false);
+  });
+});

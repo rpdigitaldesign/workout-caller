@@ -33,6 +33,8 @@ export interface Segment {
   durationSeconds: number | null;
   /** Rep count for a reps-based exercise segment; null for duration-based or synthetic rest segments. Mutually exclusive with durationSeconds by schema construction. */
   reps: number | null;
+  /** Planned weight in pounds for an exercise segment, or null (always null for rest segments). */
+  weightLb: number | null;
   announce: string | null;
   /** The WorkoutStep.id this segment was built from, or null for a synthetic rest/round-rest segment. */
   stepId: string | null;
@@ -79,6 +81,7 @@ function toSegment(step: WorkoutStep, origin: SegmentOrigin, roundNumber: number
     name: step.name,
     durationSeconds: step.durationSeconds,
     reps: step.reps,
+    weightLb: step.weightLb ?? null,
     announce: step.announce,
     stepId: step.id,
     roundNumber,
@@ -99,6 +102,7 @@ function restSegment(
     name: 'Rest',
     durationSeconds: seconds,
     reps: null,
+    weightLb: null,
     announce: null,
     stepId: null,
     roundNumber,

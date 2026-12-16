@@ -1,6 +1,7 @@
 import type { TimerSnapshot } from '@/lib/workout/engine';
 import { formatDuration } from '@/lib/workout/duration';
 import { describeNextUp } from '@/lib/workout/nextUp';
+import { formatWeight } from '@/lib/workout/setResults';
 import { ProgressBar } from './ProgressBar';
 import { Button } from '@/components/ui/Button';
 import { WeightLogger, type WeightLoggerProps } from './WeightLogger';
@@ -56,6 +57,11 @@ export function ExerciseScreen({
         ) : (
           <p aria-live="off" className="text-[min(28vw,22dvh,200px)] font-black leading-none tabular-nums">
             {seconds !== null ? formatDuration(seconds) : '∞'}
+          </p>
+        )}
+        {segment.weightLb !== null && (
+          <p aria-label={`Planned weight ${formatWeight(segment.weightLb)}`} className="text-3xl font-bold tabular-nums short:text-xl">
+            {formatWeight(segment.weightLb)}
           </p>
         )}
         {nextUp && (
