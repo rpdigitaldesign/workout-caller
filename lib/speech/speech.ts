@@ -85,13 +85,19 @@ export function buildSegmentAnnouncement(
     return 'Rest.';
   }
 
+  const weight = segment.weightLb !== null ? ` ${spokenWeight(segment.weightLb)}.` : '';
   if (segment.reps !== null) {
-    return `${segment.name}. ${segment.reps} reps.`;
+    return `${segment.name}. ${segment.reps} reps.${weight}`;
   }
   if (settings.announceDuration && segment.durationSeconds !== null) {
-    return `${segment.name}. ${segment.durationSeconds} seconds.`;
+    return `${segment.name}. ${segment.durationSeconds} seconds.${weight}`;
   }
-  return `${segment.name}.`;
+  return `${segment.name}.${weight}`;
+}
+
+/** "40 pounds", "1 pound", "27.5 pounds" — how a planned weight is read out. */
+export function spokenWeight(lb: number): string {
+  return `${lb} ${lb === 1 ? 'pound' : 'pounds'}`;
 }
 
 export function buildRoundAnnouncement(roundNumber: number): string {

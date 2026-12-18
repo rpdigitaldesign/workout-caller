@@ -1,5 +1,6 @@
 import { get, set, del } from 'idb-keyval';
 import type { SetResult, Workout } from '@/lib/workout/schema';
+import type { RemainingAdjustment } from '@/lib/workout/adjust';
 
 const ACTIVE_WORKOUT_KEY = 'workout-caller:active-workout';
 
@@ -23,6 +24,8 @@ export interface ActiveWorkoutRecovery {
   elapsedTotalMsAtSave: number;
   /** Weights logged so far this run (absent in records saved before weights existed). */
   setResults?: SetResult[];
+  /** Changes made mid-workout to the rounds still to come (absent in records saved before this existed). */
+  adjustments?: RemainingAdjustment[];
   savedAt: string;
 }
 

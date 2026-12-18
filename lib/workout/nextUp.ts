@@ -9,9 +9,13 @@ export function formatSegmentAmount(segment: Segment): string {
   return '';
 }
 
+/** "12 reps · 45 lb", "0:45 · 20 lb", or just the part that exists. */
+export function formatSegmentDetail(segment: Segment): string {
+  return [formatSegmentAmount(segment), segment.weightLb !== null ? formatWeight(segment.weightLb) : ''].filter(Boolean).join(' · ');
+}
+
 function nameWithAmount(segment: Segment): string {
-  const parts = [segment.name, formatSegmentAmount(segment), segment.weightLb !== null ? formatWeight(segment.weightLb) : ''];
-  return parts.filter(Boolean).join(' · ');
+  return [segment.name, formatSegmentDetail(segment)].filter(Boolean).join(' · ');
 }
 
 /**

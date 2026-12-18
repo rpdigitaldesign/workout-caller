@@ -51,7 +51,10 @@ export default function EditScheduledWorkoutPage() {
     );
   }
 
-  const backTarget = `/calendar/day/${item.scheduledDate}`;
+  // Opened from Home's Today card ("?from=home")? Then Back and Save return to Home, not the calendar.
+  // Read when a button is pressed (not during render), so it is always the current address.
+  const returnTo = (day: string) => (new URLSearchParams(window.location.search).get('from') === 'home' ? '/' : `/calendar/day/${day}`);
+  const backTarget = returnTo(item.scheduledDate);
   const canSave = WorkoutSchema.safeParse(workout).success && /^\d{4}-\d{2}-\d{2}$/.test(date);
 
   const handleBack = () => {
@@ -74,7 +77,7 @@ export default function EditScheduledWorkoutPage() {
         notes: notes.trim() === '' ? null : notes.trim(),
         previousDate: item.scheduledDate,
       });
-      router.push(`/calendar/day/${date}`);
+      router.push(returnTo(date));
     } catch {
       setError('Could not save your changes.');
     } finally {

@@ -1,9 +1,10 @@
 import type { TimerSnapshot } from '@/lib/workout/engine';
 import { formatDuration } from '@/lib/workout/duration';
-import { formatSegmentAmount } from '@/lib/workout/nextUp';
+import { formatSegmentDetail } from '@/lib/workout/nextUp';
 import { ProgressBar } from './ProgressBar';
 import { Button } from '@/components/ui/Button';
 import { WeightLogger, type WeightLoggerProps } from './WeightLogger';
+import { AdjustLink } from './AdjustRemainingSheet';
 
 /**
  * Deliberately distinct from ExerciseScreen beyond just color: a
@@ -22,6 +23,7 @@ export function RestScreen({
   onSkip,
   onPrevious,
   weight,
+  adjust,
 }: {
   snapshot: TimerSnapshot;
   onPause: () => void;
@@ -29,6 +31,8 @@ export function RestScreen({
   onPrevious: () => void;
   /** Weight entry for the set that was just completed. */
   weight?: (WeightLoggerProps & { setId: string }) | null;
+  /** Offered under the weight logger when more rounds of the exercise just done remain. */
+  adjust?: { remaining: number; onOpen: () => void } | null;
 }) {
   const segment = snapshot.currentSegment!;
   const seconds = snapshot.remainingMs !== null ? Math.ceil(snapshot.remainingMs / 1000) : null;
@@ -49,8 +53,8 @@ export function RestScreen({
           <div className="min-h-0">
             <p className="text-sm font-semibold uppercase tracking-widest text-text-muted short:text-xs">Next</p>
             <p className="line-clamp-1 text-3xl font-bold short:text-xl">{snapshot.nextSegment.name}</p>
-            {formatSegmentAmount(snapshot.nextSegment) && (
-              <p className="text-lg text-text-muted short:hidden">{formatSegmentAmount(snapshot.nextSegment)}</p>
+            {formatSegmentDetail(snapshot.nextSegment) && (
+              <p className="text-lg text-text-muted short:hidden">{formatSegmentDetail(snapshot.nextSegment)}</p>
             )}
           </div>
         )}
@@ -60,6 +64,11 @@ export function RestScreen({
         {weight && (
           <div className="mb-3 flex justify-center short:mb-1">
             <WeightLogger key={weight.setId} label={weight.label} logged={weight.logged} suggestion={weight.suggestion} onLog={weight.onLog} />
+          </div>
+        )}
+        {adjust && (
+          <div className="mb-3 flex justify-center short:mb-1">
+            <AdjustLink remaining={adjust.remaining} onOpen={adjust.onOpen} />
           </div>
         )}
         <ProgressBar fraction={fraction} />

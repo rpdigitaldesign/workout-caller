@@ -5,6 +5,7 @@ import { formatWeight } from '@/lib/workout/setResults';
 import { ProgressBar } from './ProgressBar';
 import { Button } from '@/components/ui/Button';
 import { WeightLogger, type WeightLoggerProps } from './WeightLogger';
+import { AdjustLink } from './AdjustRemainingSheet';
 
 /**
  * Height-budget contract: this root is `h-dvh overflow-hidden`, never
@@ -20,6 +21,7 @@ export function ExerciseScreen({
   onPrevious,
   onAdvanceManual,
   weight,
+  adjust,
 }: {
   snapshot: TimerSnapshot;
   onPause: () => void;
@@ -28,6 +30,8 @@ export function ExerciseScreen({
   onAdvanceManual: () => void;
   /** Shown only for a set that has no rest after it (so it can't be logged on the rest screen). */
   weight?: (WeightLoggerProps & { setId: string }) | null;
+  /** Offered next to the weight logger when more rounds of this exercise remain. */
+  adjust?: { remaining: number; onOpen: () => void } | null;
 }) {
   const segment = snapshot.currentSegment!;
   const nextUp = describeNextUp(snapshot);
@@ -60,8 +64,9 @@ export function ExerciseScreen({
           </p>
         )}
         {segment.weightLb !== null && (
-          <p aria-label={`Planned weight ${formatWeight(segment.weightLb)}`} className="text-3xl font-bold tabular-nums short:text-xl">
-            {formatWeight(segment.weightLb)}
+          <p aria-label={`Planned weight ${formatWeight(segment.weightLb)}`} className="flex items-baseline gap-2 leading-none">
+            <span className="text-[min(18vw,12dvh,120px)] font-black tabular-nums short:text-4xl">{segment.weightLb}</span>
+            <span className="text-2xl font-bold uppercase tracking-wide text-text-muted short:text-lg">lb</span>
           </p>
         )}
         {nextUp && (
@@ -75,6 +80,11 @@ export function ExerciseScreen({
         {weight && (
           <div className="mb-3 flex justify-center short:mb-1">
             <WeightLogger key={weight.setId} label={weight.label} logged={weight.logged} suggestion={weight.suggestion} onLog={weight.onLog} />
+          </div>
+        )}
+        {adjust && (
+          <div className="mb-3 flex justify-center short:mb-1">
+            <AdjustLink remaining={adjust.remaining} onOpen={adjust.onOpen} />
           </div>
         )}
         <ProgressBar fraction={fraction} />
