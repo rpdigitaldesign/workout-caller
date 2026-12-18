@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { WorkoutEngine, type TimerSnapshot } from '@/lib/workout/engine';
 import type { Workout } from '@/lib/workout/schema';
+import type { RemainingAdjustment } from '@/lib/workout/adjust';
 
 const TICK_INTERVAL_MS = 250;
 
@@ -16,6 +17,8 @@ export interface UseWorkoutTimerResult {
   skipBackward: () => void;
   advanceManualStep: () => void;
   endEarly: () => void;
+  /** Changes the plan for the sets still to come of one exercise. */
+  adjustRemaining: (adjustment: RemainingAdjustment) => void;
 }
 
 /**
@@ -59,5 +62,6 @@ export function useWorkoutTimer(workout: Workout, getReadySeconds: number): UseW
     skipBackward: () => setSnapshot(engine.skipBackward()),
     advanceManualStep: () => setSnapshot(engine.advanceManualStep()),
     endEarly: () => setSnapshot(engine.endEarly()),
+    adjustRemaining: (adjustment) => setSnapshot(engine.adjustRemaining(adjustment)),
   };
 }

@@ -1,4 +1,5 @@
 import type { Workout, WorkoutStep } from './schema';
+import { applyAdjustment, type RemainingAdjustment } from './adjust';
 
 /**
  * The workout engine is the single most important module in this app
@@ -186,7 +187,7 @@ export interface WorkoutEngineOptions {
 }
 
 export class WorkoutEngine {
-  private readonly segments: Segment[];
+  private segments: Segment[];
   private readonly totalRounds: number;
   private readonly maxCascade: number;
   private readonly getReadySeconds: number;
@@ -295,6 +296,16 @@ export class WorkoutEngine {
     const current = this.currentSegmentOrNull();
     if (!current || current.durationSeconds !== null) return this.getSnapshot(now);
     return this.skipForward(now);
+  }
+
+  /**
+   * Changes the plan for the sets still to come of one exercise (see RemainingAdjustment).
+   * The segment in progress and everything before it are untouched, so the running timer
+   * is not disturbed.
+   */
+  adjustRemaining(adjustment: RemainingAdjustment, now = Date.now()): TimerSnapshot {
+    this.segments = applyAdjustment(this.segments, adjustment);
+    return this.getSnapshot(now);
   }
 
   /** Ends the workout before it would naturally finish (the "End Workout" flow). Caller is responsible for the confirmation dialog. */

@@ -51,9 +51,9 @@ beforeEach(() => {
 describe('Planned weight during a workout', () => {
   it('records the planned weight for a set when you log nothing', async () => {
     render(<ActiveRun runId="r" workout={workout(45)} templateId={null} scheduledWorkoutId={null} isRecovery={false} userId="u1" />);
-    expect(screen.queryByText('45 lb')).toBeNull(); // not shown before the workout starts
+    expect(screen.queryByLabelText('Planned weight 45 lb')).toBeNull(); // not shown before the workout starts
     const next = await runToEnd();
-    expect(screen.getAllByText('45 lb').length).toBeGreaterThan(0); // planned weight shown on the exercise screen
+    expect(screen.getByLabelText('Planned weight 45 lb')).toBeTruthy(); // planned weight shown on the exercise screen
     await act(async () => fireEvent.click(next));
     await waitFor(() => expect(completeWorkoutSession).toHaveBeenCalledTimes(1));
     const input = completeWorkoutSession.mock.calls[0]![1] as { setResults: Array<{ name: string; weightLb: number; round: number | null }> };

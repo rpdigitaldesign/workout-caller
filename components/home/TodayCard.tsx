@@ -55,9 +55,14 @@ export function TodayCard() {
                   {estimate.hasManualSteps ? '+' : ''}
                 </p>
               </div>
-              <Button size="md" onClick={() => handleStart(item)}>
-                Start
-              </Button>
+              <div className="flex shrink-0 gap-2">
+                <Button size="md" variant="secondary" onClick={() => router.push(`/calendar/scheduled/${item.id}?from=home`)} aria-label={`Edit ${item.title}`}>
+                  Edit
+                </Button>
+                <Button size="md" onClick={() => handleStart(item)}>
+                  Start
+                </Button>
+              </div>
             </div>
           );
         })}
