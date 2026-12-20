@@ -30,6 +30,12 @@ export const MAX_SET_WEIGHT_LB = 2000;
 export const DEFAULT_SWITCH_SECONDS = 5;
 export const MAX_SWITCH_SECONDS = 600;
 
+/** Sanity caps for treadmill cardio parts. */
+export const MAX_SPEED_MPH = 25;
+export const MAX_INCLINE_PCT = 40;
+export const MAX_DISTANCE_MILES = 100;
+export const MAX_CARDIO_PART_SECONDS = 4 * 3600;
+
 /** What kind of session a workout is. Older workouts have none, which means strength. */
 export const WorkoutTypeSchema = z.enum(['strength', 'stretch', 'cardio']);
 export type WorkoutType = z.infer<typeof WorkoutTypeSchema>;
@@ -49,7 +55,8 @@ export const WorkoutStepSchema = z
   .object({
     id: z.uuid(),
     name: z.string().trim().min(1).max(LIMITS.STEP_NAME_MAX),
-    durationSeconds: z.number().int().positive().max(LIMITS.MAX_STEP_SECONDS).nullable(),
+    // The cap is the cardio one; the strength editor keeps exercises to LIMITS.MAX_STEP_SECONDS.
+    durationSeconds: z.number().int().positive().max(MAX_CARDIO_PART_SECONDS).nullable(),
     reps: z.number().int().positive().max(LIMITS.MAX_REPS).nullable().default(null),
     restAfterSeconds: z.number().int().nonnegative().max(LIMITS.MAX_STEP_SECONDS).nullable().default(null),
     /** Optional planned weight in pounds. Pre-fills the weight logger and is recorded for each set if you log nothing. */
@@ -60,6 +67,11 @@ export const WorkoutStepSchema = z
     eachSide: z.boolean().optional(),
     /** The pause between left and right for a timed exercise; 0 = none. Defaults to DEFAULT_SWITCH_SECONDS. */
     switchSeconds: z.number().int().nonnegative().max(MAX_SWITCH_SECONDS).optional(),
+    /** Cardio only. Treadmill speed and incline. */
+    speedMph: z.number().positive().max(MAX_SPEED_MPH).optional(),
+    inclinePct: z.number().nonnegative().max(MAX_INCLINE_PCT).optional(),
+    /** Cardio only. Set instead of a time; the time then follows from distance and speed (see cardio.ts). */
+    distanceMiles: z.number().positive().max(MAX_DISTANCE_MILES).optional(),
   })
   .refine((step) => !(step.durationSeconds !== null && step.reps !== null), {
     message: 'A step cannot have both a duration and a rep count — choose one.',
@@ -179,6 +191,18 @@ export const SetResultSchema = z.object({
 });
 export type SetResult = z.infer<typeof SetResultSchema>;
 
+/** One stretch of a cardio session at one speed and incline, as actually done. */
+export const PerformedLegSchema = z.object({
+  stepId: z.string(),
+  name: z.string(),
+  origin: z.enum(['warmup', 'main', 'cooldown']),
+  round: z.number().int().nullable(),
+  speedMph: z.number().positive().nullable(),
+  inclinePct: z.number().nonnegative().nullable(),
+  seconds: z.number().nonnegative(),
+});
+export type PerformedLeg = z.infer<typeof PerformedLegSchema>;
+
 export const WorkoutSessionSchema = z.object({
   id: z.uuid(),
   userId: z.uuid(),
@@ -197,6 +221,7 @@ export const WorkoutSessionSchema = z.object({
   stoppedAtStepId: z.uuid().nullable().default(null),
   notes: z.string().trim().max(LIMITS.NOTES_MAX).nullable().default(null),
   setResults: z.array(SetResultSchema).default([]),
+  performed: z.array(PerformedLegSchema).optional(),
   createdAt: z.iso.datetime(),
 });
 export type WorkoutSession = z.infer<typeof WorkoutSessionSchema>;

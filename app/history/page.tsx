@@ -11,6 +11,7 @@ import { createSupabaseBrowserClient } from '@/lib/database/supabaseClient';
 import { listRecentSessions } from '@/lib/database/sessions';
 import { scheduleWorkoutOnDates } from '@/lib/database/scheduled';
 import { TypeBadge } from '@/components/ui/TypeBadge';
+import { formatMiles, performedMiles } from '@/lib/workout/cardio';
 import { canAiModify, TYPE_STYLE, workoutType } from '@/lib/workout/types';
 import { saveDraft } from '@/lib/workout/draftStore';
 import type { WorkoutSession } from '@/lib/workout/schema';
@@ -61,6 +62,9 @@ function SessionCard({ session }: { session: WorkoutSession }) {
       </div>
       <p className="mt-2 text-sm text-text-muted">
         {session.actualDurationSeconds !== null ? formatDuration(session.actualDurationSeconds) : '—'}
+        {session.performed && performedMiles(session.performed).miles > 0
+          ? ` · ${formatMiles(performedMiles(session.performed).miles)}`
+          : ''}
         {session.completedIntervals !== null && session.totalIntervals !== null
           ? ` · ${session.completedIntervals}/${session.totalIntervals} intervals`
           : ''}

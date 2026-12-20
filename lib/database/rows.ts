@@ -55,5 +55,6 @@ export interface WorkoutSessionRow {
   notes: string | null;
   /** Added by migration 0003; null/absent for sessions recorded before weights existed. */
   set_results?: unknown;
+  performed?: unknown;
   created_at: string;
 }

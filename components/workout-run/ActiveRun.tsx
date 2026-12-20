@@ -22,6 +22,8 @@ import { EndWorkoutDialog } from './EndWorkoutDialog';
 import { Button } from '@/components/ui/Button';
 import { TypeBadge } from '@/components/ui/TypeBadge';
 import { workoutType } from '@/lib/workout/types';
+import { CardioAdjustSheet, type CardioScope, type CardioValues } from './CardioAdjustSheet';
+import { formatMiles, totalMiles } from '@/lib/workout/cardio';
 import { BackButton } from '@/components/ui/BackButton';
 import { AdjustRemainingSheet, type AdjustValues } from './AdjustRemainingSheet';
 import { applyAdjustments, countRemaining, type RemainingAdjustment } from '@/lib/workout/adjust';
@@ -64,11 +66,17 @@ export function ActiveRun({ runId, workout, templateId, scheduledWorkoutId, isRe
   const plannedSegments = useMemo(() => applyAdjustments(buildSegments(workout), adjustments), [workout, adjustments]);
   const snapshot = timer.snapshot;
 
+  const cardio = workoutType(workout) === 'cardio';
+  // The segment whose speed and incline are being changed; the sheet closes itself if the run moves on.
+  const [changingIndex, setChangingIndex] = useState<number | null>(null);
+  if (changingIndex !== null && changingIndex !== snapshot.segmentIndex) setChangingIndex(null);
+
   // Which set is the weight for? The set just finished while resting; or, for a set with no
   // rest after it (e.g. the last exercise), the set in progress.
   // For a both-sides exercise the set is logged once, after the right side.
-  const weightSegment: Segment | null =
-    snapshot.state === 'rest' || snapshot.state === 'roundRest'
+  const weightSegment: Segment | null = cardio
+    ? null
+    : snapshot.state === 'rest' || snapshot.state === 'roundRest'
       ? snapshot.previousSegment?.kind === 'exercise' && !snapshot.currentSegment?.isSwitch
         ? snapshot.previousSegment
         : null
@@ -99,7 +107,25 @@ export function ActiveRun({ runId, workout, templateId, scheduledWorkoutId, isRe
     remainingRounds > 0 && weightSegment
       ? plannedSegments.find((s, i) => i > weightIndex && s.kind === 'exercise' && s.stepId === weightSegment.stepId)
       : undefined;
-  const adjustProps = remainingRounds > 0 ? { remaining: remainingRounds, onOpen: () => setAdjusting(true) } : null;
+  const cardioSegment = cardio && snapshot.state === 'exercise' ? snapshot.currentSegment : null;
+  const laterParts =
+    cardioSegment && cardioSegment.stepId !== null ? countRemaining(plannedSegments, cardioSegment.stepId, snapshot.segmentIndex) : 0;
+  const adjustProps = cardioSegment
+    ? { remaining: laterParts, label: 'Change speed or incline', onOpen: () => setChangingIndex(snapshot.segmentIndex) }
+    : remainingRounds > 0
+      ? { remaining: remainingRounds, onOpen: () => setAdjusting(true) }
+      : null;
+  const applyCardioChange = (values: CardioValues, scope: CardioScope) => {
+    setChangingIndex(null);
+    if (!cardioSegment || cardioSegment.stepId === null) return;
+    const base = { stepId: cardioSegment.stepId, afterIndex: snapshot.segmentIndex, reps: null, weightLb: null, ...values };
+    const changes: RemainingAdjustment[] = [
+      ...(scope === 'later' ? [] : [{ ...base, onlyIndex: snapshot.segmentIndex }]),
+      ...(scope === 'now' ? [] : [base]),
+    ];
+    setAdjustments((prev) => [...prev, ...changes]);
+    changes.forEach((change) => timer.adjustRemaining(change));
+  };
   const applyAdjustmentNow = (values: AdjustValues) => {
     setAdjusting(false);
     if (!weightSegment || weightSegment.stepId === null) return;
@@ -131,6 +157,8 @@ export function ActiveRun({ runId, workout, templateId, scheduledWorkoutId, isRe
         segmentIndex: recoveryData.segmentIndex,
         remainingMs: recoveryData.remainingMs,
         elapsedTotalMsAtSave: recoveryData.elapsedTotalMsAtSave,
+        performed: recoveryData.performed,
+        legElapsedMs: recoveryData.legElapsedMs,
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -150,6 +178,8 @@ export function ActiveRun({ runId, workout, templateId, scheduledWorkoutId, isRe
       elapsedTotalMsAtSave: snapshot.elapsedTotalMs,
       setResults: sets.results,
       adjustments,
+      performed: snapshot.performed,
+      legElapsedMs: snapshot.legElapsedMs,
       savedAt: new Date().toISOString(),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -188,6 +218,7 @@ export function ActiveRun({ runId, workout, templateId, scheduledWorkoutId, isRe
           completedIntervals: snapshot.segmentIndex + 1,
           totalIntervals: snapshot.totalSegments,
           setResults: finalSetResults,
+          performed: snapshot.performed,
         });
         setSaveState(synced ? 'synced' : 'queued');
       } catch {
@@ -232,6 +263,7 @@ export function ActiveRun({ runId, workout, templateId, scheduledWorkoutId, isRe
 
   if (phase === 'preview') {
     const estimate = estimateWorkoutDuration(workout);
+    const distance = totalMiles(plannedSegments);
     return (
       <div className="flex h-safe-dvh flex-col items-center overflow-hidden bg-bg px-6 py-8 text-center short:py-3">
         <div className="-mt-3 mb-1 w-full shrink-0 self-start text-left short:-mt-1 short:mb-0">
@@ -246,6 +278,7 @@ export function ActiveRun({ runId, workout, templateId, scheduledWorkoutId, isRe
           <p className="text-text-muted short:text-sm">
             {describeStructure(workout)} · Estimated {formatDuration(estimate.totalSeconds)}
             {estimate.hasManualSteps ? '+' : ''}
+            {cardio && distance.miles > 0 ? ` · ${formatMiles(distance.miles)}${distance.partial ? '+' : ''}` : ''}
           </p>
           <p className="line-clamp-2 max-w-sm text-sm text-text-muted short:hidden">
             For the most reliable timing, keep Workout Caller open while exercising.
@@ -307,6 +340,9 @@ export function ActiveRun({ runId, workout, templateId, scheduledWorkoutId, isRe
           onApply={applyAdjustmentNow}
           onClose={() => setAdjusting(false)}
         />
+      )}
+      {cardioSegment && changingIndex === snapshot.segmentIndex && (
+        <CardioAdjustSheet segment={cardioSegment} later={laterParts} onApply={applyCardioChange} onClose={() => setChangingIndex(null)} />
       )}
       <ConfirmDialog
         open={confirmLeave}

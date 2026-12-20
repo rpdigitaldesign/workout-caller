@@ -1,9 +1,11 @@
 import type { Segment, TimerSnapshot } from './engine';
+import { formatIncline, formatMiles, formatSpeed } from './cardio';
 import { formatDuration } from './duration';
 import { formatWeight } from './setResults';
 
 /** "12 reps", "0:45", or "" for an exercise with no amount set (the user advances it manually). */
 export function formatSegmentAmount(segment: Segment): string {
+  if (segment.distanceMiles != null) return formatMiles(segment.distanceMiles);
   if (segment.reps !== null) {
     return `${segment.reps} rep${segment.reps === 1 ? '' : 's'}${segment.side === 'each' ? ' each side' : ''}`;
   }
@@ -18,7 +20,14 @@ export function segmentTitle(segment: Segment): string {
 
 /** "12 reps · 45 lb", "0:45 · 20 lb", or just the part that exists. */
 export function formatSegmentDetail(segment: Segment): string {
-  return [formatSegmentAmount(segment), segment.weightLb !== null ? formatWeight(segment.weightLb) : ''].filter(Boolean).join(' · ');
+  return [
+    segment.speedMph != null ? formatSpeed(segment.speedMph) : '',
+    segment.inclinePct ? formatIncline(segment.inclinePct) : '',
+    formatSegmentAmount(segment),
+    segment.weightLb !== null ? formatWeight(segment.weightLb) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 function nameWithAmount(segment: Segment): string {

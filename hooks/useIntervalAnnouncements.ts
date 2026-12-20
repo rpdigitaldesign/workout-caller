@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import type { TimerSnapshot } from '@/lib/workout/engine';
-import { speechController, buildSegmentAnnouncement, countdownThresholdSeconds, buildPositionAnnouncement, type SpeechSettings } from '@/lib/speech/speech';
+import { speechController, buildSegmentAnnouncement, countdownThresholdSeconds, buildPositionAnnouncement, buildHeadsUp, describeEffort, HEADS_UP_SECONDS, type SpeechSettings } from '@/lib/speech/speech';
 import { toneController } from '@/lib/audio/tones';
 
 interface PrevState {
@@ -10,6 +10,7 @@ interface PrevState {
   state: TimerSnapshot['state'];
   roundNumber: number | null;
   blockNumber: number | null;
+  effort: string;
 }
 
 /**
@@ -26,6 +27,8 @@ export function useIntervalAnnouncements(snapshot: TimerSnapshot, settings: Spee
   const prevRef = useRef<PrevState | null>(null);
   const lastCountdownSecondRef = useRef<number | null>(null);
   const announcedStartRef = useRef(false);
+  /** Which segment the "in 10 seconds" warning has been given for. */
+  const headsUpRef = useRef<number | null>(null);
 
   useEffect(() => {
     toneController.setEnabled(tonesEnabled);
@@ -67,6 +70,23 @@ export function useIntervalAnnouncements(snapshot: TimerSnapshot, settings: Spee
       }
     }
 
+    const current = snapshot.currentSegment;
+    const effort = current ? describeEffort(current) : '';
+    if (!enteredNewSegment && snapshot.state === 'exercise' && current) {
+      // Speed or incline changed on the part being done.
+      if (prev && effort && effort !== prev.effort) speechParts.push(`${effort.charAt(0).toUpperCase()}${effort.slice(1)}.`);
+    }
+    if (snapshot.state === 'exercise' && current && snapshot.remainingMs !== null) {
+      const wholeSecond = Math.ceil(snapshot.remainingMs / 1000);
+      if (wholeSecond > HEADS_UP_SECONDS) {
+        if (headsUpRef.current === snapshot.segmentIndex) headsUpRef.current = null;
+      } else if (wholeSecond > HEADS_UP_SECONDS - 3 && headsUpRef.current !== snapshot.segmentIndex) {
+        headsUpRef.current = snapshot.segmentIndex;
+        const warning = buildHeadsUp(current, snapshot.nextSegment);
+        if (warning) speechParts.push(warning);
+      }
+    }
+
     if (snapshot.state === 'complete' && prev?.state !== 'complete') {
       speechParts.push('Workout complete.');
       toneController.playWorkoutComplete();
@@ -81,6 +101,7 @@ export function useIntervalAnnouncements(snapshot: TimerSnapshot, settings: Spee
       state: snapshot.state,
       roundNumber: snapshot.roundNumber,
       blockNumber: snapshot.blockNumber,
+      effort,
     };
   });
 }

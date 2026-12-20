@@ -1,4 +1,5 @@
 import type { Segment, TimerSnapshot } from '@/lib/workout/engine';
+import { isCardioPart, spokenIncline, spokenMiles, spokenSpeed, spokenTime } from '@/lib/workout/cardio';
 
 export type CountdownAnnouncementSetting = 'off' | 'last3' | 'last5';
 export type RestAnnouncementStyle = 'restOnly' | 'restAndNext';
@@ -86,6 +87,16 @@ export function buildSegmentAnnouncement(
     return 'Rest.';
   }
 
+  if (isCardioPart(segment)) {
+    const amount =
+      segment.distanceMiles != null
+        ? spokenMiles(segment.distanceMiles)
+        : settings.announceDuration && segment.durationSeconds !== null
+          ? spokenTime(segment.durationSeconds)
+          : '';
+    return sentences([segment.name, describeEffort(segment), amount]);
+  }
+
   const weight = segment.weightLb !== null ? ` ${spokenWeight(segment.weightLb)}.` : '';
   const name = segment.side === 'left' || segment.side === 'right' ? `${segment.name}, ${segment.side} side` : segment.name;
   const eachSide = segment.side === 'each' ? ' each side' : '';
@@ -96,6 +107,38 @@ export function buildSegmentAnnouncement(
     return `${name}. ${segment.durationSeconds} seconds.${weight}`;
   }
   return `${name}${eachSide ? `,${eachSide}` : ''}.${weight}`;
+}
+
+function sentences(parts: string[]): string {
+  return parts
+    .filter(Boolean)
+    .map((p) => `${p.charAt(0).toUpperCase()}${p.slice(1)}.`)
+    .join(' ');
+}
+
+/** "6 miles per hour, incline 2 percent", or whichever of the two is set. */
+export function describeEffort(segment: Segment): string {
+  return [
+    segment.speedMph != null ? spokenSpeed(segment.speedMph) : '',
+    segment.inclinePct != null ? spokenIncline(segment.inclinePct) : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+
+/** How long before a cardio change the warning is spoken. */
+export const HEADS_UP_SECONDS = 10;
+
+/**
+ * The warning before a cardio part changes: what is coming, or that the workout is about to
+ * end. "" when this isn't cardio, the part is too short to warn in, or nothing changes.
+ */
+export function buildHeadsUp(current: Segment, next: Segment | null): string {
+  if (!isCardioPart(current) && !(next && isCardioPart(next))) return '';
+  if (current.durationSeconds === null || current.durationSeconds < HEADS_UP_SECONDS * 2) return '';
+  if (!next) return `${HEADS_UP_SECONDS} seconds left.`;
+  if (next.name === current.name && next.speedMph === current.speedMph && next.inclinePct === current.inclinePct) return '';
+  return `In ${HEADS_UP_SECONDS} seconds: ${[next.name, describeEffort(next)].filter(Boolean).join(', ')}.`;
 }
 
 /** "40 pounds", "1 pound", "27.5 pounds" — how a planned weight is read out. */

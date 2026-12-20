@@ -1,4 +1,5 @@
-import { DEFAULT_SWITCH_SECONDS, type Workout, type WorkoutStep } from './schema';
+import { DEFAULT_SWITCH_SECONDS, type PerformedLeg, type Workout, type WorkoutStep } from './schema';
+import { isCardioPart, partSeconds } from './cardio';
 import { applyAdjustment, type RemainingAdjustment } from './adjust';
 
 /**
@@ -51,6 +52,10 @@ export interface Segment {
   /** A pause to change sides (a rest, but not one the exercise is over after). */
   isSwitch?: boolean;
   notes?: string | null;
+  /** Cardio parts only. */
+  speedMph?: number | null;
+  inclinePct?: number | null;
+  distanceMiles?: number | null;
 }
 
 /** Where a segment sits: which round of which block (all null in the warm-up and cool-down). */
@@ -82,6 +87,10 @@ export interface TimerSnapshot {
   previousSegment: Segment | null;
   prevAvailable: boolean;
   completionReason: CompletionReason;
+  /** Cardio only: what has been done so far, one entry per stretch at one speed and incline. */
+  performed?: PerformedLeg[];
+  /** Cardio only: how much of the stretch now being done isn't in `performed` yet. */
+  legElapsedMs?: number;
 }
 
 const PAUSABLE_STATES: ReadonlySet<EngineState> = new Set([
@@ -98,12 +107,15 @@ function toSegment(step: WorkoutStep, origin: SegmentOrigin, place: Place, seq: 
     origin,
     kind: 'exercise',
     name: step.name,
-    durationSeconds: step.durationSeconds,
+    durationSeconds: partSeconds(step),
     reps: step.reps,
     weightLb: step.weightLb ?? null,
     announce: step.announce,
     notes: step.notes,
     stepId: step.id,
+    ...(isCardioPart(step)
+      ? { speedMph: step.speedMph ?? null, inclinePct: step.inclinePct ?? null, distanceMiles: step.distanceMiles ?? null }
+      : {}),
     ...place,
   };
 }
@@ -211,6 +223,12 @@ export class WorkoutEngine {
   private startedAtWallClock: number | null = null;
   private totalPausedMs = 0;
   private completionReason: CompletionReason = null;
+  private finishedElapsedMs: number | null = null;
+
+  /** Cardio only: the record of what was actually done. */
+  private readonly logsPerformance: boolean;
+  private performed: PerformedLeg[] = [];
+  private legStartElapsedMs: number | null = null;
 
   constructor(workout: Workout, options: WorkoutEngineOptions) {
     this.segments = buildSegments(workout);
@@ -218,6 +236,34 @@ export class WorkoutEngine {
     this.firstBlockRounds = workout.blocks[0]?.rounds ?? 1;
     this.maxCascade = this.segments.length + 2;
     this.getReadySeconds = Math.max(0, options.getReadySeconds);
+    this.logsPerformance = workout.type === 'cardio';
+  }
+
+  /** Time spent exercising (pauses excluded) as of the moment `at`. */
+  private activeElapsed(at: number): number {
+    return this.startedAtWallClock === null ? 0 : Math.max(0, at - this.startedAtWallClock - this.totalPausedMs);
+  }
+
+  /** Writes down the stretch just done, ending at `at`. */
+  private closeLeg(at: number): void {
+    const segment = this.currentSegmentOrNull();
+    const start = this.legStartElapsedMs;
+    this.legStartElapsedMs = null;
+    if (!this.logsPerformance || start === null || !segment || segment.kind !== 'exercise' || segment.stepId === null) return;
+    const seconds = Math.round((this.activeElapsed(at) - start) / 100) / 10;
+    if (seconds < 1) return;
+    this.performed = [
+      ...this.performed,
+      {
+        stepId: segment.stepId,
+        name: segment.name,
+        origin: segment.origin,
+        round: segment.roundNumber,
+        speedMph: segment.speedMph ?? null,
+        inclinePct: segment.inclinePct ?? null,
+        seconds,
+      },
+    ];
   }
 
   /**
@@ -228,7 +274,13 @@ export class WorkoutEngine {
    * elapsedTotalMs keeps counting up correctly after resume.
    */
   restoreFromRecovery(
-    params: { segmentIndex: number; remainingMs: number | null; elapsedTotalMsAtSave: number },
+    params: {
+      segmentIndex: number;
+      remainingMs: number | null;
+      elapsedTotalMsAtSave: number;
+      performed?: PerformedLeg[];
+      legElapsedMs?: number;
+    },
     now = Date.now(),
   ): TimerSnapshot {
     if (this.state !== 'idle') return this.getSnapshot(now);
@@ -240,6 +292,8 @@ export class WorkoutEngine {
     this.pausedFromState = segment.kind;
     this.pausedAt = now;
     this.remainingMsAtPause = segment.durationSeconds !== null ? params.remainingMs : null;
+    this.performed = params.performed ?? [];
+    this.legStartElapsedMs = params.elapsedTotalMsAtSave - (params.legElapsedMs ?? 0);
     this.state = 'paused';
     this.targetEndTimestamp = null;
     return this.getSnapshot(now);
@@ -284,9 +338,10 @@ export class WorkoutEngine {
     if (!SKIPPABLE_STATES.has(this.state)) return this.getSnapshot(now);
     const nextIndex = this.segmentIndex + 1;
     if (nextIndex >= this.segments.length) {
-      this.finish('finished');
+      this.finish('finished', now);
       return this.getSnapshot(now);
     }
+    this.closeLeg(now);
     this.segmentIndex = nextIndex;
     this.enterSegmentAt(now);
     return this.getSnapshot(now);
@@ -295,6 +350,7 @@ export class WorkoutEngine {
   /** Returns to the previous segment at its full duration; clamps at the first segment rather than going negative. */
   skipBackward(now = Date.now()): TimerSnapshot {
     if (!SKIPPABLE_STATES.has(this.state)) return this.getSnapshot(now);
+    this.closeLeg(now);
     this.segmentIndex = Math.max(0, this.segmentIndex - 1);
     this.enterSegmentAt(now);
     return this.getSnapshot(now);
@@ -313,14 +369,58 @@ export class WorkoutEngine {
    * is not disturbed.
    */
   adjustRemaining(adjustment: RemainingAdjustment, now = Date.now()): TimerSnapshot {
-    this.segments = applyAdjustment(this.segments, adjustment);
+    if (adjustment.onlyIndex === this.segmentIndex && this.currentSegmentOrNull()) {
+      this.changeCurrent(adjustment, now);
+    } else {
+      this.segments = applyAdjustment(this.segments, adjustment);
+    }
     return this.getSnapshot(now);
+  }
+
+  /**
+   * Changes the part being done right now. A time part keeps the time already done against
+   * its new time; a distance part keeps the distance already covered, so a faster speed
+   * means less time left.
+   */
+  private changeCurrent(adjustment: RemainingAdjustment, now: number): void {
+    const paused = this.state === 'paused';
+    const at = paused && this.pausedAt !== null ? this.pausedAt : now;
+    const before = this.currentSegmentOrNull()!;
+    const remaining = paused
+      ? this.remainingMsAtPause
+      : this.targetEndTimestamp !== null
+        ? Math.max(0, this.targetEndTimestamp - now)
+        : null;
+
+    this.closeLeg(at);
+    this.segments = applyAdjustment(this.segments, adjustment);
+    const after = this.currentSegmentOrNull()!;
+    this.legStartElapsedMs = this.activeElapsed(at);
+
+    let next: number | null = null;
+    if (after.durationSeconds !== null) {
+      if (remaining === null || before.durationSeconds === null) {
+        next = after.durationSeconds * 1000;
+      } else if (after.distanceMiles != null && before.distanceMiles != null && before.speedMph && after.speedMph) {
+        const done = before.distanceMiles - ((remaining / 1000) * before.speedMph) / 3600;
+        next = (Math.max(0, after.distanceMiles - done) / after.speedMph) * 3600 * 1000;
+      } else {
+        next = Math.max(0, after.durationSeconds * 1000 - (before.durationSeconds * 1000 - remaining));
+      }
+    }
+    if (paused) this.remainingMsAtPause = next;
+    else this.targetEndTimestamp = next === null ? null : now + next;
   }
 
   /** Ends the workout before it would naturally finish (the "End Workout" flow). Caller is responsible for the confirmation dialog. */
   endEarly(now = Date.now()): TimerSnapshot {
     if (this.state === 'idle' || this.state === 'complete') return this.getSnapshot(now);
-    this.finish('early');
+    // Time spent paused just before ending is not exercise time.
+    if (this.state === 'paused' && this.pausedAt !== null) {
+      this.totalPausedMs += now - this.pausedAt;
+      this.pausedAt = null;
+    }
+    this.finish('early', now);
     return this.getSnapshot(now);
   }
 
@@ -364,10 +464,7 @@ export class WorkoutEngine {
     }
 
     const clockNow = this.state === 'paused' && this.pausedAt !== null ? this.pausedAt : now;
-    const elapsedTotalMs =
-      this.startedAtWallClock !== null
-        ? Math.max(0, clockNow - this.startedAtWallClock - this.totalPausedMs)
-        : 0;
+    const elapsedTotalMs = this.finishedElapsedMs ?? this.activeElapsed(clockNow);
 
     return {
       state: this.state,
@@ -387,6 +484,12 @@ export class WorkoutEngine {
       previousSegment,
       prevAvailable: this.segmentIndex > 0,
       completionReason: this.completionReason,
+      ...(this.logsPerformance
+        ? {
+            performed: this.performed,
+            legElapsedMs: this.legStartElapsedMs === null ? 0 : Math.max(0, elapsedTotalMs - this.legStartElapsedMs),
+          }
+        : {}),
     };
   }
 
@@ -421,9 +524,10 @@ export class WorkoutEngine {
     }
     const nextIndex = this.segmentIndex + 1;
     if (nextIndex >= this.segments.length) {
-      this.finish('finished');
+      this.finish('finished', anchor);
       return;
     }
+    this.closeLeg(anchor);
     this.segmentIndex = nextIndex;
     this.enterSegmentAt(anchor);
   }
@@ -433,9 +537,13 @@ export class WorkoutEngine {
     const segment = this.segments[this.segmentIndex]!;
     this.state = segment.kind;
     this.targetEndTimestamp = segment.durationSeconds !== null ? anchor + segment.durationSeconds * 1000 : null;
+    this.legStartElapsedMs = this.activeElapsed(anchor);
   }
 
-  private finish(reason: 'finished' | 'early'): void {
+  private finish(reason: 'finished' | 'early', at: number): void {
+    this.closeLeg(at);
+    // The clock stops here, so the time shown afterwards doesn't keep counting.
+    this.finishedElapsedMs = this.activeElapsed(at);
     this.state = 'complete';
     this.targetEndTimestamp = null;
     this.completionReason = reason;

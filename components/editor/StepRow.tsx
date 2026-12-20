@@ -5,6 +5,7 @@ import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { WorkoutStep } from '@/lib/workout/schema';
 import { DEFAULT_SWITCH_SECONDS, LIMITS, MAX_SET_WEIGHT_LB, MAX_SWITCH_SECONDS } from '@/lib/workout/schema';
+import { CardioFields } from './CardioFields';
 import { clampWeight } from '@/lib/workout/setResults';
 import { defaultTimeUnit, secondsToUnitValue, unitValueToSeconds, type AmountUnit } from '@/lib/workout/stepAmount';
 
@@ -29,9 +30,13 @@ export interface StepRowProps {
   onMove?: (targetId: string) => void;
   /** In a stretch workout: offer hold time and notes, and leave out reps and weight. */
   stretch?: boolean;
+  /** In a cardio workout: a treadmill part (time or distance, speed, incline). */
+  cardio?: boolean;
+  /** The one part of a steady-state workout: it can't be reordered, copied or removed. */
+  fixed?: boolean;
 }
 
-export function StepRow({ step, section, onChange, onDelete, onDuplicate, restUnused, moveTargets, onMove, stretch }: StepRowProps) {
+export function StepRow({ step, section, onChange, onDelete, onDuplicate, restUnused, moveTargets, onMove, stretch, cardio, fixed }: StepRowProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: step.id });
   const amountInputRef = useRef<HTMLInputElement>(null);
 
@@ -108,7 +113,7 @@ export function StepRow({ step, section, onChange, onDelete, onDuplicate, restUn
           aria-label={`Reorder step: ${step.name.trim() || 'Untitled'}`}
           {...attributes}
           {...listeners}
-          className="focus-ring flex h-9 w-9 shrink-0 touch-none select-none cursor-grab items-center justify-center rounded-lg text-text-muted hover:text-text active:cursor-grabbing"
+          className={`focus-ring flex h-9 w-9 shrink-0 touch-none select-none cursor-grab items-center justify-center rounded-lg text-text-muted hover:text-text active:cursor-grabbing ${fixed ? 'hidden' : ''}`}
         >
           ☰
         </button>
@@ -124,7 +129,7 @@ export function StepRow({ step, section, onChange, onDelete, onDuplicate, restUn
           type="button"
           aria-label={`Duplicate step: ${step.name.trim() || 'Untitled'}`}
           onClick={onDuplicate}
-          className="focus-ring flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-text-muted hover:text-text"
+          className={`focus-ring flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-text-muted hover:text-text ${fixed ? 'hidden' : ''}`}
         >
           ⧉
         </button>
@@ -132,105 +137,111 @@ export function StepRow({ step, section, onChange, onDelete, onDuplicate, restUn
           type="button"
           aria-label="Delete step"
           onClick={onDelete}
-          className="focus-ring flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-text-muted hover:text-danger"
+          className={`focus-ring flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-text-muted hover:text-danger ${fixed ? 'hidden' : ''}`}
         >
           ✕
         </button>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-1">
-          <input
-            ref={amountInputRef}
-            aria-label={unit === 'reps' ? 'Reps' : unit === 'minutes' ? 'Duration in minutes' : 'Duration in seconds'}
-            type="number"
-            inputMode={unit === 'minutes' ? 'decimal' : 'numeric'}
-            min={unit === 'minutes' ? 0.5 : 1}
-            step={unit === 'minutes' ? 'any' : 1}
-            max={unit === 'reps' ? LIMITS.MAX_REPS : unit === 'minutes' ? LIMITS.MAX_STEP_SECONDS / 60 : LIMITS.MAX_STEP_SECONDS}
-            value={amountValue ?? ''}
-            placeholder="—"
-            onChange={(e) => handleAmountChange(e.target.value)}
-            className="focus-ring w-20 rounded-lg border border-border bg-bg px-2 py-1.5 text-sm"
-          />
-          <select
-            aria-label="Amount unit"
-            value={unit}
-            onChange={(e) => handleUnitChange(e.target.value as AmountUnit)}
-            className="focus-ring rounded-lg border border-border bg-bg px-2 py-1.5 text-sm"
-          >
-            {!simple && <option value="reps">reps</option>}
-            <option value="seconds">sec</option>
-            <option value="minutes">min</option>
-          </select>
-        </div>
+        {cardio ? (
+          <CardioFields step={step} onChange={onChange} />
+        ) : (
+          <>
+            <div className="flex items-center gap-1">
+              <input
+                ref={amountInputRef}
+                aria-label={unit === 'reps' ? 'Reps' : unit === 'minutes' ? 'Duration in minutes' : 'Duration in seconds'}
+                type="number"
+                inputMode={unit === 'minutes' ? 'decimal' : 'numeric'}
+                min={unit === 'minutes' ? 0.5 : 1}
+                step={unit === 'minutes' ? 'any' : 1}
+                max={unit === 'reps' ? LIMITS.MAX_REPS : unit === 'minutes' ? LIMITS.MAX_STEP_SECONDS / 60 : LIMITS.MAX_STEP_SECONDS}
+                value={amountValue ?? ''}
+                placeholder="—"
+                onChange={(e) => handleAmountChange(e.target.value)}
+                className="focus-ring w-20 rounded-lg border border-border bg-bg px-2 py-1.5 text-sm"
+              />
+              <select
+                aria-label="Amount unit"
+                value={unit}
+                onChange={(e) => handleUnitChange(e.target.value as AmountUnit)}
+                className="focus-ring rounded-lg border border-border bg-bg px-2 py-1.5 text-sm"
+              >
+                {!simple && <option value="reps">reps</option>}
+                <option value="seconds">sec</option>
+                <option value="minutes">min</option>
+              </select>
+            </div>
 
-        <div className={`flex items-center gap-1 text-xs text-text-muted ${restUnused ? 'hidden' : ''}`}>
-          <span>Rest</span>
-          <input
-            aria-label="Rest after this step, in seconds"
-            type="number"
-            min={0}
-            max={LIMITS.MAX_STEP_SECONDS}
-            value={step.restAfterSeconds ?? ''}
-            placeholder="None"
-            onChange={(e) =>
-              onChange({ ...step, restAfterSeconds: e.target.value === '' ? null : Math.max(0, Number(e.target.value)) })
-            }
-            className="focus-ring w-16 rounded-lg border border-border bg-bg px-2 py-1.5 text-sm"
-          />
-          <span>sec</span>
-        </div>
+            <div className={`flex items-center gap-1 text-xs text-text-muted ${restUnused ? 'hidden' : ''}`}>
+              <span>Rest</span>
+              <input
+                aria-label="Rest after this step, in seconds"
+                type="number"
+                min={0}
+                max={LIMITS.MAX_STEP_SECONDS}
+                value={step.restAfterSeconds ?? ''}
+                placeholder="None"
+                onChange={(e) =>
+                  onChange({ ...step, restAfterSeconds: e.target.value === '' ? null : Math.max(0, Number(e.target.value)) })
+                }
+                className="focus-ring w-16 rounded-lg border border-border bg-bg px-2 py-1.5 text-sm"
+              />
+              <span>sec</span>
+            </div>
 
-        <div className={`flex items-center gap-1 text-xs text-text-muted ${simple ? 'hidden' : ''}`}>
-          <span>Weight</span>
-          <input
-            aria-label="Planned weight in pounds"
-            type="number"
-            inputMode="decimal"
-            min={0}
-            step="any"
-            max={MAX_SET_WEIGHT_LB}
-            value={step.weightLb ?? ''}
-            placeholder="—"
-            onChange={(e) => handleWeightChange(e.target.value)}
-            className="focus-ring w-16 rounded-lg border border-border bg-bg px-2 py-1.5 text-sm"
-          />
-          <span>lb</span>
-        </div>
+            <div className={`flex items-center gap-1 text-xs text-text-muted ${simple ? 'hidden' : ''}`}>
+              <span>Weight</span>
+              <input
+                aria-label="Planned weight in pounds"
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step="any"
+                max={MAX_SET_WEIGHT_LB}
+                value={step.weightLb ?? ''}
+                placeholder="—"
+                onChange={(e) => handleWeightChange(e.target.value)}
+                className="focus-ring w-16 rounded-lg border border-border bg-bg px-2 py-1.5 text-sm"
+              />
+              <span>lb</span>
+            </div>
 
-        <label className="flex min-h-9 items-center gap-1.5 text-xs text-text-muted">
-          <input
-            type="checkbox"
-            checked={step.eachSide ?? false}
-            onChange={(e) =>
-              onChange(
-                e.target.checked
-                  ? { ...step, eachSide: true, switchSeconds: step.switchSeconds ?? DEFAULT_SWITCH_SECONDS }
-                  : { ...step, eachSide: false },
-              )
-            }
-            className="h-4 w-4 accent-accent"
-          />
-          {timed ? 'Left & right' : 'Each side'}
-        </label>
+            <label className="flex min-h-9 items-center gap-1.5 text-xs text-text-muted">
+              <input
+                type="checkbox"
+                checked={step.eachSide ?? false}
+                onChange={(e) =>
+                  onChange(
+                    e.target.checked
+                      ? { ...step, eachSide: true, switchSeconds: step.switchSeconds ?? DEFAULT_SWITCH_SECONDS }
+                      : { ...step, eachSide: false },
+                  )
+                }
+                className="h-4 w-4 accent-accent"
+              />
+              {timed ? 'Left & right' : 'Each side'}
+            </label>
 
-        {step.eachSide && timed && (
-          <div className="flex items-center gap-1 text-xs text-text-muted">
-            <span>Switch</span>
-            <input
-              aria-label="Seconds to switch sides"
-              type="number"
-              min={0}
-              max={MAX_SWITCH_SECONDS}
-              value={step.switchSeconds ?? DEFAULT_SWITCH_SECONDS}
-              onChange={(e) =>
-                onChange({ ...step, switchSeconds: Math.min(MAX_SWITCH_SECONDS, Math.max(0, Math.floor(Number(e.target.value)) || 0)) })
-              }
-              className="focus-ring w-16 rounded-lg border border-border bg-bg px-2 py-1.5 text-sm"
-            />
-            <span>sec</span>
-          </div>
+            {step.eachSide && timed && (
+              <div className="flex items-center gap-1 text-xs text-text-muted">
+                <span>Switch</span>
+                <input
+                  aria-label="Seconds to switch sides"
+                  type="number"
+                  min={0}
+                  max={MAX_SWITCH_SECONDS}
+                  value={step.switchSeconds ?? DEFAULT_SWITCH_SECONDS}
+                  onChange={(e) =>
+                    onChange({ ...step, switchSeconds: Math.min(MAX_SWITCH_SECONDS, Math.max(0, Math.floor(Number(e.target.value)) || 0)) })
+                  }
+                  className="focus-ring w-16 rounded-lg border border-border bg-bg px-2 py-1.5 text-sm"
+                />
+                <span>sec</span>
+              </div>
+            )}
+          </>
         )}
 
         {moveTargets && moveTargets.length > 0 && onMove && (

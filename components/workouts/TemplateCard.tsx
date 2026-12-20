@@ -1,6 +1,8 @@
 'use client';
 
 import { TypeBadge } from '@/components/ui/TypeBadge';
+import { formatMiles, totalMiles } from '@/lib/workout/cardio';
+import { buildSegments } from '@/lib/workout/engine';
 import { canAiModify, TYPE_STYLE, workoutType } from '@/lib/workout/types';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -38,6 +40,10 @@ export function TemplateCard({
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const estimate = estimateWorkoutDuration(template.workout);
+  const distance =
+    template.workout.type === 'cardio'
+      ? totalMiles(buildSegments(template.workout).filter((segment) => segment.kind === 'exercise'))
+      : { miles: 0, partial: false };
 
   const handleStart = () => {
     const runId = uuid();
@@ -95,7 +101,8 @@ export function TemplateCard({
         <TypeBadge type={workoutType(template.workout)} />
         <span>
           {describeStructure(template.workout)} · {formatDuration(estimate.totalSeconds)}
-          {estimate.hasManualSteps ? '+' : ''} · {describeLastDone(usage?.lastAt)}
+          {estimate.hasManualSteps ? '+' : ''}
+          {distance.miles > 0 ? ` · ${formatMiles(distance.miles)}${distance.partial ? '+' : ''}` : ''} · {describeLastDone(usage?.lastAt)}
           {usage && usage.count > 1 ? ` · done ${usage.count} times` : ''}
         </span>
         {template.workout.tags.map((tag) => (
