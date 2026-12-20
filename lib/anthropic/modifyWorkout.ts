@@ -4,6 +4,7 @@ import { AI_WORKOUT_JSON_SCHEMA, AiWorkoutSchema, type AiWorkout } from './aiWor
 import { callClaudeWithTool, ClaudeRateLimitError } from './toolCall';
 import { AnthropicUnavailableError } from './client';
 import { MODIFY_WORKOUT_SYSTEM_PROMPT } from './prompts';
+import { fromFlat, toFlat, type FlatWorkout } from '@/lib/workout/blocks';
 import { LIMITS, WorkoutSchema, type ModifyWorkoutResult, type Workout, type WorkoutStep } from '@/lib/workout/schema';
 
 /**
@@ -14,7 +15,7 @@ import { LIMITS, WorkoutSchema, type ModifyWorkoutResult, type Workout, type Wor
  * correctness requirement — the modify prompt already instructs Claude to
  * return everything else unchanged.
  */
-function attachIds(ai: AiWorkout, original: Workout): Workout {
+function attachIds(ai: AiWorkout, original: FlatWorkout): FlatWorkout {
   const withIds = (steps: AiWorkout['steps'] | undefined, originalSteps: WorkoutStep[]): WorkoutStep[] =>
     (steps ?? []).map((s, index) => {
       const originalAtSamePosition = originalSteps[index];
@@ -60,8 +61,19 @@ export async function modifyWorkoutWithInstruction(
     };
   }
 
+  // The AI only understands a single list of exercises, so a workout with several blocks
+  // is refused rather than silently flattened.
+  const flatOriginal = toFlat(originalWorkout);
+  if (!flatOriginal) {
+    return {
+      ok: false,
+      error: 'invalid_ai_output',
+      message: "AI changes aren't available for workouts with more than one block yet. Use Edit instead.",
+    };
+  }
+
   // Only the one resolved workout + instruction are sent — never the user's history or other templates.
-  const userMessage = JSON.stringify({ workout: originalWorkout, instruction: trimmedInstruction });
+  const userMessage = JSON.stringify({ workout: flatOriginal, instruction: trimmedInstruction });
 
   let result;
   try {
@@ -95,7 +107,8 @@ export async function modifyWorkoutWithInstruction(
     return { ok: false, error: 'invalid_ai_output', message: "We couldn't apply that modification cleanly." };
   }
 
-  const workout = attachIds(aiParsed.data, originalWorkout);
+  const block = originalWorkout.blocks[0]!;
+  const workout = fromFlat(attachIds(aiParsed.data, flatOriginal), { id: block.id, name: block.name });
   const validated = WorkoutSchema.safeParse(workout);
   if (!validated.success) {
     return {

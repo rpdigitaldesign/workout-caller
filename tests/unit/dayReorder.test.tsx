@@ -39,7 +39,7 @@ import type { ScheduledWorkout } from '@/lib/workout/schema';
 
 const item = (id: string, title: string): ScheduledWorkout => ({
   id, userId: 'user-1', templateId: null,
-  workoutSnapshot: { ...blankWorkout(), title, steps: blankWorkout().steps.map((s) => ({ ...s, name: 'Squats' })) },
+  workoutSnapshot: { ...blankWorkout(), title, blocks: blankWorkout().blocks.map((b) => ({ ...b, steps: b.steps.map((s) => ({ ...s, name: 'Squats' })) })) },
   title, scheduledDate: '2026-12-21', scheduledTime: null, timezone: null, status: 'scheduled', skipReason: null,
   resultingSessionId: null, notes: null, sortOrder: null, createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z',
 });

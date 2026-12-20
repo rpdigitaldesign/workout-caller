@@ -44,6 +44,13 @@ export function ExerciseScreen({
       <div className="shrink-0">
         {snapshot.roundNumber !== null && (
           <p className="text-lg font-semibold uppercase tracking-widest text-text-muted short:text-sm">
+            {snapshot.totalBlocks > 1 && (
+              // With several blocks, say which one: its name if it has one.
+              <span className="block text-base short:inline short:text-sm">
+                {segment.blockName || `Block ${snapshot.blockNumber} of ${snapshot.totalBlocks}`}
+                <span className="hidden short:inline"> · </span>
+              </span>
+            )}
             Round {snapshot.roundNumber} of {snapshot.totalRounds}
           </p>
         )}

@@ -4,6 +4,7 @@ import { AI_WORKOUT_JSON_SCHEMA, AiWorkoutSchema, type AiWorkout } from './aiWor
 import { callClaudeWithTool, ClaudeRateLimitError } from './toolCall';
 import { AnthropicUnavailableError } from './client';
 import { PARSE_WORKOUT_SYSTEM_PROMPT } from './prompts';
+import { fromFlat } from '@/lib/workout/blocks';
 import { LIMITS, WorkoutSchema, type ParseWorkoutResult, type Workout, type WorkoutStep } from '@/lib/workout/schema';
 
 function attachIds(ai: AiWorkout): Workout {
@@ -19,7 +20,7 @@ function attachIds(ai: AiWorkout): Workout {
       announce: null,
     }));
 
-  return {
+  return fromFlat({
     title: ai.title,
     rounds: ai.rounds,
     roundRestSeconds: ai.roundRestSeconds ?? null,
@@ -28,7 +29,7 @@ function attachIds(ai: AiWorkout): Workout {
     cooldown: withIds(ai.cooldown),
     notes: ai.notes ?? null,
     tags: ai.tags ?? [],
-  };
+  });
 }
 
 export async function parseWorkoutFromText(rawText: string): Promise<ParseWorkoutResult> {

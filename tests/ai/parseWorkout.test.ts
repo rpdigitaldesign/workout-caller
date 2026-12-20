@@ -40,10 +40,10 @@ describe('parseWorkoutFromText', () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.workout.title).toBe('Leg Day');
-      expect(result.workout.rounds).toBe(3);
-      expect(result.workout.steps).toHaveLength(2);
-      expect(result.workout.steps.every((s) => typeof s.id === 'string' && s.id.length > 0)).toBe(true);
-      expect(result.workout.steps[0]!.restAfterSeconds).toBe(20);
+      expect(result.workout.blocks[0]!.rounds).toBe(3);
+      expect(result.workout.blocks[0]!.steps).toHaveLength(2);
+      expect(result.workout.blocks[0]!.steps.every((s) => typeof s.id === 'string' && s.id.length > 0)).toBe(true);
+      expect(result.workout.blocks[0]!.steps[0]!.restAfterSeconds).toBe(20);
     }
   });
 
@@ -58,8 +58,8 @@ describe('parseWorkoutFromText', () => {
     const result = await parseWorkoutFromText('do push-ups, as many as possible');
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.workout.steps[0]!.durationSeconds).toBeNull();
-      expect(result.workout.steps[0]!.reps).toBeNull();
+      expect(result.workout.blocks[0]!.steps[0]!.durationSeconds).toBeNull();
+      expect(result.workout.blocks[0]!.steps[0]!.reps).toBeNull();
     }
   });
 
@@ -80,10 +80,10 @@ describe('parseWorkoutFromText', () => {
     if (result.ok) {
       expect(result.workout.warmup).toHaveLength(1);
       expect(result.workout.warmup[0]!.restAfterSeconds).toBe(60);
-      expect(result.workout.roundRestSeconds).toBe(60);
+      expect(result.workout.blocks[0]!.roundRestSeconds).toBe(60);
       // The one-time rest must not also appear as an extra step repeated every round.
-      expect(result.workout.steps).toHaveLength(1);
-      expect(result.workout.steps[0]!.name).toBe('Burpees');
+      expect(result.workout.blocks[0]!.steps).toHaveLength(1);
+      expect(result.workout.blocks[0]!.steps[0]!.name).toBe('Burpees');
     }
   });
 
@@ -98,9 +98,9 @@ describe('parseWorkoutFromText', () => {
     const result = await parseWorkoutFromText('lunges, 12 each side');
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.workout.steps[0]!.reps).toBe(24);
-      expect(result.workout.steps[0]!.durationSeconds).toBeNull();
-      expect(result.workout.steps[0]!.notes).toContain('each side');
+      expect(result.workout.blocks[0]!.steps[0]!.reps).toBe(24);
+      expect(result.workout.blocks[0]!.steps[0]!.durationSeconds).toBeNull();
+      expect(result.workout.blocks[0]!.steps[0]!.notes).toContain('each side');
     }
   });
 

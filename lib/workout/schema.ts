@@ -13,6 +13,8 @@ export const LIMITS = {
   MAX_TAGS: 10,
   MAX_STEPS: 200,
   MAX_ROUNDS: 50,
+  MAX_BLOCKS: 20,
+  BLOCK_NAME_MAX: 40,
   MAX_STEP_SECONDS: 3600, // 1 hour per step — sanity cap
   MAX_REPS: 10000,
   MAX_TOTAL_DURATION_SECONDS: 6 * 60 * 60, // 6 hours — sanity cap on a whole workout
@@ -31,16 +33,9 @@ export const MAX_SET_WEIGHT_LB = 2000;
  * than invent a number, and the timer engine treats a null-duration step
  * as "manual advance": it never auto-completes, the user taps Next).
  *
- * `restAfterSeconds` is the rest between this step and the next one in
- * the SAME list (warmup/steps/cooldown). It also does double duty for the
- * two one-time transition rests that used to be separate fields: the
- * LAST warmup step's `restAfterSeconds` is the one-time rest before round
- * 1, and the LAST main-section step's `restAfterSeconds` — evaluated only
- * during the final round — is the one-time rest before cooldown. See
- * `buildSegments()` in engine.ts for the exact rule (in particular, why a
- * non-final round ignores this field on the round's last step in favor of
- * `roundRestSeconds`, and why the workout's true final step always
- * suppresses it regardless of its stored value).
+ * `restAfterSeconds` is the rest between this exercise and the next one in the
+ * SAME list (warm-up, a block, or cool-down). See WorkoutBlockSchema and
+ * `buildSegments()` in engine.ts for what happens at the ends of those lists.
  */
 export const WorkoutStepSchema = z
   .object({
@@ -61,22 +56,36 @@ export const WorkoutStepSchema = z
 export type WorkoutStep = z.infer<typeof WorkoutStepSchema>;
 
 /**
- * A single ordered list of steps that repeats `rounds` times, with
- * `roundRestSeconds` inserted between repeats (never after the last one).
- * This mirrors how the user actually describes workouts ("3 rounds of
- * squats/rest/push-ups/rest") rather than a more general but unused
- * nested-rounds structure. `roundRestSeconds` is the one genuinely
- * distinct rest concept left at the workout level — every other rest
- * (between exercises, after warmup, before cooldown) lives on the step
- * itself via `restAfterSeconds` (see WorkoutStepSchema above).
+ * A block is an ordered list of exercises done `rounds` times before the next block starts.
+ *
+ * - `roundRestSeconds` is the rest between one round of this block and the next.
+ * - `restAfterSeconds` is the one-time rest after the block's final round, before the next
+ *   block (or before the cool-down). It is ignored if nothing follows.
+ * - The LAST exercise's own `restAfterSeconds` is therefore never used inside a block (the
+ *   value is kept, so it applies again if the exercise is moved up).
+ */
+export const WorkoutBlockSchema = z.object({
+  id: z.uuid(),
+  name: z.string().trim().max(LIMITS.BLOCK_NAME_MAX).nullable().default(null),
+  rounds: z.number().int().positive().max(LIMITS.MAX_ROUNDS).default(1),
+  roundRestSeconds: z.number().int().nonnegative().max(LIMITS.MAX_STEP_SECONDS).nullable().default(null),
+  restAfterSeconds: z.number().int().nonnegative().max(LIMITS.MAX_STEP_SECONDS).nullable().default(null),
+  steps: z.array(WorkoutStepSchema).min(1).max(LIMITS.MAX_STEPS),
+});
+export type WorkoutBlock = z.infer<typeof WorkoutBlockSchema>;
+
+/**
+ * Warm-up, then each block in order, then cool-down. The warm-up and cool-down are flat
+ * lists; the last warm-up exercise's `restAfterSeconds` is the one-time rest before the
+ * first block. See `buildSegments()` in engine.ts for the exact playback rules. Workouts
+ * saved before blocks existed (one `steps` list with `rounds`) are converted into a
+ * single block when read (see migrate.ts).
  */
 export const WorkoutSchema = z
   .object({
     title: z.string().trim().min(1).max(LIMITS.TITLE_MAX),
-    rounds: z.number().int().positive().max(LIMITS.MAX_ROUNDS).default(1),
-    roundRestSeconds: z.number().int().nonnegative().max(LIMITS.MAX_STEP_SECONDS).nullable().default(null),
     warmup: z.array(WorkoutStepSchema).max(LIMITS.MAX_STEPS).default([]),
-    steps: z.array(WorkoutStepSchema).min(1).max(LIMITS.MAX_STEPS),
+    blocks: z.array(WorkoutBlockSchema).min(1).max(LIMITS.MAX_BLOCKS),
     cooldown: z.array(WorkoutStepSchema).max(LIMITS.MAX_STEPS).default([]),
     notes: z.string().trim().max(LIMITS.NOTES_MAX).nullable().default(null),
     tags: z.array(z.string().trim().max(LIMITS.TAG_MAX)).max(LIMITS.MAX_TAGS).default([]),
@@ -88,8 +97,10 @@ export const WorkoutSchema = z
   })
   .refine(
     (workout) => {
-      const totalSteps =
-        workout.warmup.length + workout.cooldown.length + workout.steps.length * workout.rounds;
+      const totalSteps = workout.blocks.reduce(
+        (sum, block) => sum + block.steps.length * block.rounds,
+        workout.warmup.length + workout.cooldown.length,
+      );
       return totalSteps <= LIMITS.MAX_STEPS * LIMITS.MAX_ROUNDS;
     },
     { message: 'Workout has an unreasonable number of total intervals.' },

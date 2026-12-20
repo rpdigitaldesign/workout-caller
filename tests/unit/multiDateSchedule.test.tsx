@@ -51,7 +51,7 @@ function input(dates: string[]) {
   const w = blankWorkout();
   return {
     userId: 'u1',
-    workoutSnapshot: { ...w, title: 'Legs', steps: w.steps.map((s) => ({ ...s, name: 'Squats' })) },
+    workoutSnapshot: { ...w, title: 'Legs', blocks: w.blocks.map((b) => ({ ...b, steps: b.steps.map((s) => ({ ...s, name: 'Squats' })) })) },
     title: 'Legs',
     scheduledTime: '07:30',
     notes: 'gym',

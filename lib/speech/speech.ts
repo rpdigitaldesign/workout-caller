@@ -1,4 +1,4 @@
-import type { Segment } from '@/lib/workout/engine';
+import type { Segment, TimerSnapshot } from '@/lib/workout/engine';
 
 export type CountdownAnnouncementSetting = 'off' | 'last3' | 'last5';
 export type RestAnnouncementStyle = 'restOnly' | 'restAndNext';
@@ -98,6 +98,27 @@ export function buildSegmentAnnouncement(
 /** "40 pounds", "1 pound", "27.5 pounds" — how a planned weight is read out. */
 export function spokenWeight(lb: number): string {
   return `${lb} ${lb === 1 ? 'pound' : 'pounds'}`;
+}
+
+/**
+ * "Block 2. Round 1." — what to say before an exercise when a new block or round starts;
+ * "" when neither changed. Blocks are only mentioned when the workout has more than one, and
+ * then a one-round block is not called "Round 1".
+ */
+export function buildPositionAnnouncement(
+  now: Pick<TimerSnapshot, 'state' | 'roundNumber' | 'totalRounds' | 'blockNumber' | 'totalBlocks' | 'currentSegment'>,
+  before: { roundNumber: number | null; blockNumber: number | null } | null,
+): string {
+  if (now.state !== 'exercise' || now.roundNumber === null) return '';
+  const blockChanged = now.totalBlocks > 1 && now.blockNumber !== before?.blockNumber;
+  const roundChanged = blockChanged || now.roundNumber !== before?.roundNumber;
+  const parts: string[] = [];
+  if (blockChanged) {
+    const name = now.currentSegment?.blockName;
+    parts.push(name ? `Block ${now.blockNumber}, ${name}.` : `Block ${now.blockNumber}.`);
+  }
+  if (roundChanged && (now.totalBlocks === 1 || now.totalRounds > 1)) parts.push(buildRoundAnnouncement(now.roundNumber));
+  return parts.join(' ');
 }
 
 export function buildRoundAnnouncement(roundNumber: number): string {

@@ -16,7 +16,7 @@ import type { ScheduledWorkout } from '@/lib/workout/schema';
 /** A workout that passes validation (the blank workout has an empty title and exercise name). */
 function validWorkout() {
   const w = blankWorkout();
-  return { ...w, title: 'Renamed', steps: w.steps.map((st) => ({ ...st, name: 'Squats' })) };
+  return { ...w, title: 'Renamed', blocks: w.blocks.map((b) => ({ ...b, steps: b.steps.map((st) => ({ ...st, name: 'Squats' })) })) };
 }
 
 function scheduled(over: Partial<ScheduledWorkout>): ScheduledWorkout {

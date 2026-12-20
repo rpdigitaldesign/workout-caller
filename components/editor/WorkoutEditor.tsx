@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { v4 as uuid } from 'uuid';
 import {
   DndContext,
@@ -14,7 +15,10 @@ import {
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { StepRow, type StepSection } from './StepRow';
 import { Button } from '@/components/ui/Button';
-import { LIMITS, type Workout, type WorkoutStep } from '@/lib/workout/schema';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { MoreMenu } from '@/components/ui/MoreMenu';
+import { duplicateBlock, newBlock } from '@/lib/workout/blocks';
+import { LIMITS, type Workout, type WorkoutBlock, type WorkoutStep } from '@/lib/workout/schema';
 import { estimateWorkoutDuration, formatDuration } from '@/lib/workout/duration';
 
 export interface WorkoutEditorProps {
@@ -25,6 +29,8 @@ export interface WorkoutEditorProps {
 /** Default rest-after values are contextual to the section and apply ONLY
  * at step-creation time — the stored value afterward is a plain nullable
  * number, with 0 preserved exactly as an explicit "no rest" choice. */
+const NEW_BLOCK = 'new';
+
 const DEFAULT_REST_SECONDS: Record<StepSection, number> = {
   warmup: 10,
   main: 30,
@@ -92,6 +98,9 @@ function StepList({
   steps,
   onUpdate,
   emptyHint,
+  inBlock = false,
+  moveTargets,
+  onMoveStep,
 }: {
   /** Stable, unique per call site — passed to DndContext so its internal
    * accessibility-description id is deterministic across server and client
@@ -106,6 +115,10 @@ function StepList({
   steps: WorkoutStep[];
   onUpdate: (next: WorkoutStep[]) => void;
   emptyHint: string;
+  /** A block's exercise list: the last exercise's own rest is not used. */
+  inBlock?: boolean;
+  moveTargets?: Array<{ id: string; label: string }>;
+  onMoveStep?: (step: WorkoutStep, targetId: string) => void;
 }) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -172,6 +185,9 @@ function StepList({
               <StepRow
                 key={step.id}
                 step={step}
+                restUnused={inBlock && index === steps.length - 1}
+                moveTargets={moveTargets}
+                onMove={onMoveStep ? (targetId) => onMoveStep(step, targetId) : undefined}
                 section={section}
                 onChange={(next) => onUpdate(steps.map((s, i) => (i === index ? next : s)))}
                 onDelete={() => onUpdate(steps.filter((_, i) => i !== index))}
@@ -184,6 +200,140 @@ function StepList({
         </SortableContext>
       </DndContext>
     </section>
+  );
+}
+
+/**
+ * The blocks of a workout, in order. Each has its own rounds and rests; all of a block's
+ * rounds are done before the next block starts.
+ */
+function BlockList({ value, onChange }: WorkoutEditorProps) {
+  const { blocks } = value;
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const setBlocks = (next: WorkoutBlock[]) => onChange({ ...value, blocks: next });
+  const update = (id: string, patch: Partial<WorkoutBlock>) => setBlocks(blocks.map((b) => (b.id === id ? { ...b, ...patch } : b)));
+  const labelOf = (block: WorkoutBlock, i: number) => block.name?.trim() || `Block ${i + 1}`;
+  const full = blocks.length >= LIMITS.MAX_BLOCKS;
+
+  /** Moves an exercise to the end of another block, or into a new block of its own. */
+  const moveStep = (fromId: string, step: WorkoutStep, targetId: string) => {
+    const without = blocks.map((b) => (b.id === fromId ? { ...b, steps: b.steps.filter((s) => s.id !== step.id) } : b));
+    setBlocks(
+      targetId === NEW_BLOCK
+        ? [...without, newBlock(step)]
+        : without.map((b) => (b.id === targetId ? { ...b, steps: [...b.steps, step] } : b)),
+    );
+  };
+
+  const toDelete = blocks.find((b) => b.id === deleting);
+
+  return (
+    <div className="flex flex-col gap-4">
+      {blocks.map((block, index) => {
+        const next = blocks[index + 1];
+        const restAfterLabel = next ? `Rest before ${labelOf(next, index + 1)}` : value.cooldown.length > 0 ? 'Rest before cool-down' : null;
+        const targets = [
+          ...blocks.flatMap((b, i) => (b.id === block.id ? [] : [{ id: b.id, label: labelOf(b, i) }])),
+          ...(full || block.steps.length < 2 ? [] : [{ id: NEW_BLOCK, label: 'A new block' }]),
+        ];
+        return (
+          <section key={block.id} aria-label={labelOf(block, index)} className="rounded-2xl border border-border p-3">
+            <div className="mb-3 flex items-center gap-2">
+              <span className="shrink-0 text-sm font-semibold uppercase tracking-wide text-accent">Block {index + 1}</span>
+              <input
+                aria-label={`Name of block ${index + 1}`}
+                value={block.name ?? ''}
+                maxLength={LIMITS.BLOCK_NAME_MAX}
+                onChange={(e) => update(block.id, { name: e.target.value === '' ? null : e.target.value })}
+                placeholder="Name (optional)"
+                className="focus-ring min-w-0 flex-1 rounded-lg border border-border bg-bg px-3 py-1.5 text-sm"
+              />
+              <MoreMenu
+                compact
+                label={`Block ${index + 1} actions`}
+                items={[
+                  ...(index > 0 ? [{ label: 'Move up', onSelect: () => setBlocks(move(blocks, index, index - 1)) }] : []),
+                  ...(next ? [{ label: 'Move down', onSelect: () => setBlocks(move(blocks, index, index + 1)) }] : []),
+                  ...(full
+                    ? []
+                    : [
+                        {
+                          label: 'Duplicate block',
+                          onSelect: () => setBlocks([...blocks.slice(0, index + 1), duplicateBlock(block), ...blocks.slice(index + 1)]),
+                        },
+                      ]),
+                  ...(blocks.length > 1 ? [{ label: 'Delete block', danger: true, onSelect: () => setDeleting(block.id) }] : []),
+                ]}
+              />
+            </div>
+
+            <div className="mb-3 flex gap-4">
+              <div className="flex-1">
+                <label className="mb-1 block text-sm font-semibold uppercase tracking-wide text-text-muted" htmlFor={`rounds-${block.id}`}>
+                  Rounds
+                </label>
+                <input
+                  id={`rounds-${block.id}`}
+                  type="number"
+                  min={1}
+                  max={LIMITS.MAX_ROUNDS}
+                  value={block.rounds}
+                  onChange={(e) => update(block.id, { rounds: Math.max(1, Number(e.target.value) || 1) })}
+                  className="focus-ring w-full rounded-lg border border-border bg-bg px-3 py-2.5"
+                />
+              </div>
+              <RestSecondsField
+                label="Round rest (sec)"
+                hint="Between every round."
+                value={block.roundRestSeconds}
+                onChange={(roundRestSeconds) => update(block.id, { roundRestSeconds })}
+              />
+            </div>
+
+            <StepList
+              listId={`block-${index}`}
+              section="main"
+              label="Exercises"
+              steps={block.steps}
+              onUpdate={(steps) => update(block.id, { steps })}
+              emptyHint="Add an exercise, or delete this block, before saving."
+              inBlock
+              moveTargets={targets}
+              onMoveStep={(step, targetId) => moveStep(block.id, step, targetId)}
+            />
+
+            {restAfterLabel && (
+              <div className="mt-3 flex">
+                <RestSecondsField
+                  label={`${restAfterLabel} (sec)`}
+                  hint="Once, after the last round of this block."
+                  value={block.restAfterSeconds}
+                  onChange={(restAfterSeconds) => update(block.id, { restAfterSeconds })}
+                />
+              </div>
+            )}
+          </section>
+        );
+      })}
+
+      <Button type="button" variant="secondary" size="md" disabled={full} onClick={() => setBlocks([...blocks, newBlock(newStep('main'))])}>
+        + Add block
+      </Button>
+
+      <ConfirmDialog
+        open={toDelete !== undefined}
+        title="Delete this block?"
+        description={toDelete ? `Its ${toDelete.steps.length} exercise${toDelete.steps.length === 1 ? '' : 's'} will be removed too.` : ''}
+        confirmLabel="Delete block"
+        danger
+        initialFocus="cancel"
+        onCancel={() => setDeleting(null)}
+        onConfirm={() => {
+          setBlocks(blocks.filter((b) => b.id !== deleting));
+          setDeleting(null);
+        }}
+      />
+    </div>
   );
 }
 
@@ -217,26 +367,6 @@ export function WorkoutEditor({ value, onChange }: WorkoutEditorProps) {
         />
       </div>
 
-      <div className="flex gap-4">
-        <div className="flex-1">
-          <label className="mb-1 block text-sm font-semibold uppercase tracking-wide text-text-muted">Rounds</label>
-          <input
-            type="number"
-            min={1}
-            max={LIMITS.MAX_ROUNDS}
-            value={value.rounds}
-            onChange={(e) => onChange({ ...value, rounds: Math.max(1, Number(e.target.value) || 1) })}
-            className="focus-ring w-full rounded-lg border border-border bg-bg px-3 py-2.5"
-          />
-        </div>
-        <RestSecondsField
-          label="Rest between rounds (sec)"
-          hint="Repeats between every round."
-          value={value.roundRestSeconds}
-          onChange={(roundRestSeconds) => onChange({ ...value, roundRestSeconds })}
-        />
-      </div>
-
       <StepList
         listId="warmup"
         section="warmup"
@@ -246,14 +376,7 @@ export function WorkoutEditor({ value, onChange }: WorkoutEditorProps) {
         emptyHint="No warmup steps."
       />
 
-      <StepList
-        listId="steps"
-        section="main"
-        label="Steps (repeat each round)"
-        steps={value.steps}
-        onUpdate={(next) => onChange({ ...value, steps: next })}
-        emptyHint="Add at least one step."
-      />
+      <BlockList value={value} onChange={onChange} />
 
       <StepList
         listId="cooldown"

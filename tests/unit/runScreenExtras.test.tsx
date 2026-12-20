@@ -24,7 +24,7 @@ function blank() {
 }
 const segment = (over: Partial<Segment> = {}): Segment => ({
   key: 'k', origin: 'main', kind: 'exercise', name: 'Goblet squat', durationSeconds: null, reps: 10, weightLb: 40, announce: null,
-  stepId: 's', roundNumber: 1, ...over,
+  stepId: 's', roundNumber: 1, blockNumber: 1, blockRounds: 1, blockName: null, ...over,
 });
 
 describe('Today card Edit button', () => {
@@ -76,7 +76,7 @@ describe('Next block on the rest screen shows the weight', () => {
   it('renders it under the next exercise', () => {
     const rest = segment({ kind: 'rest', name: 'Rest', reps: null, durationSeconds: 30, weightLb: null, stepId: null });
     const snap = {
-      state: 'rest', segmentIndex: 1, totalSegments: 3, roundNumber: 1, totalRounds: 2, remainingMs: 30_000, targetEndTimestamp: null,
+      state: 'rest', segmentIndex: 1, totalSegments: 3, roundNumber: 1, totalRounds: 2, blockNumber: 1, totalBlocks: 1, remainingMs: 30_000, targetEndTimestamp: null,
       elapsedTotalMs: 0, isManualAdvance: false, currentSegment: rest, nextSegment: segment(), nextExercise: segment(),
       previousSegment: null, prevAvailable: true, completionReason: null,
     } as TimerSnapshot;

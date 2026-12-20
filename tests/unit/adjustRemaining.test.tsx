@@ -24,11 +24,12 @@ import { ActiveRun } from '@/components/workout-run/ActiveRun';
 import { applyAdjustment, applyAdjustments, countRemaining } from '@/lib/workout/adjust';
 import { WorkoutEngine, buildSegments } from '@/lib/workout/engine';
 import type { Workout } from '@/lib/workout/schema';
+import { fromFlat } from '@/lib/workout/blocks';
 
 const SQUATS = uuid();
 const PLANK = uuid();
 function workout(rounds = 3): Workout {
-  return {
+  return fromFlat({
     title: 'Legs',
     rounds,
     roundRestSeconds: null,
@@ -40,7 +41,7 @@ function workout(rounds = 3): Workout {
     cooldown: [],
     notes: null,
     tags: [],
-  };
+  });
 }
 
 describe('applyAdjustment (pure)', () => {

@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { v4 as uuid } from 'uuid';
 import { estimateWorkoutDuration, formatDuration } from '@/lib/workout/duration';
 import type { Workout, WorkoutStep } from '@/lib/workout/schema';
+import { fromFlat, type FlatWorkout } from '@/lib/workout/blocks';
 
 function step(name: string, durationSeconds: number | null, restAfterSeconds: number | null = null): WorkoutStep {
   return { id: uuid(), name, durationSeconds, reps: null, restAfterSeconds, weightLb: null, notes: null, announce: null };
 }
 
-function makeWorkout(overrides: Partial<Workout> = {}): Workout {
-  return {
+function makeWorkout(overrides: Partial<FlatWorkout> = {}): Workout {
+  return fromFlat({
     title: 'Test',
     rounds: 1,
     roundRestSeconds: null,
@@ -18,7 +19,7 @@ function makeWorkout(overrides: Partial<Workout> = {}): Workout {
     notes: null,
     tags: [],
     ...overrides,
-  };
+  });
 }
 
 describe('estimateWorkoutDuration', () => {

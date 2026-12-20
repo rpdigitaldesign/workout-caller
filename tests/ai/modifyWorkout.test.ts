@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { v4 as uuid } from 'uuid';
 import { toolUseResponse, textResponse } from '../mocks/anthropicMock';
 import type { Workout } from '@/lib/workout/schema';
+import { fromFlat } from '@/lib/workout/blocks';
 
 const mockCreate = vi.hoisted(() => vi.fn());
 
@@ -16,7 +17,7 @@ afterEach(() => {
   mockCreate.mockReset();
 });
 
-const original: Workout = {
+const original: Workout = fromFlat({
   title: 'Leg Day',
   rounds: 3,
   roundRestSeconds: 60,
@@ -28,7 +29,7 @@ const original: Workout = {
   cooldown: [],
   notes: null,
   tags: [],
-};
+});
 
 describe('modifyWorkoutWithInstruction', () => {
   it('sends only the single resolved workout plus the instruction, never a broader history', async () => {
@@ -67,15 +68,15 @@ describe('modifyWorkoutWithInstruction', () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.workout.title).toBe(original.title);
-      expect(result.workout.rounds).toBe(original.rounds);
-      expect(result.workout.roundRestSeconds).toBe(original.roundRestSeconds);
+      expect(result.workout.blocks[0]!.rounds).toBe(original.blocks[0]!.rounds);
+      expect(result.workout.blocks[0]!.roundRestSeconds).toBe(original.blocks[0]!.roundRestSeconds);
       // Unaffected step keeps its original id (best-effort positional match).
-      expect(result.workout.steps[0]!.id).toBe(original.steps[0]!.id);
-      expect(result.workout.steps[0]!.durationSeconds).toBe(40);
-      expect(result.workout.steps[0]!.restAfterSeconds).toBe(20);
+      expect(result.workout.blocks[0]!.steps[0]!.id).toBe(original.blocks[0]!.steps[0]!.id);
+      expect(result.workout.blocks[0]!.steps[0]!.durationSeconds).toBe(40);
+      expect(result.workout.blocks[0]!.steps[0]!.restAfterSeconds).toBe(20);
       // The targeted step changed name and got a fresh id.
-      expect(result.workout.steps[1]!.name).toBe('Chest presses');
-      expect(result.workout.steps[1]!.id).not.toBe(original.steps[1]!.id);
+      expect(result.workout.blocks[0]!.steps[1]!.name).toBe('Chest presses');
+      expect(result.workout.blocks[0]!.steps[1]!.id).not.toBe(original.blocks[0]!.steps[1]!.id);
     }
   });
 
@@ -104,6 +105,15 @@ describe('modifyWorkoutWithInstruction', () => {
 
   it('rejects an empty instruction before calling Claude', async () => {
     const result = await modifyWorkoutWithInstruction(original, '   ');
+    expect(result.ok).toBe(false);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe('workouts with several blocks', () => {
+  it('are refused without calling the AI, so blocks are never flattened', async () => {
+    const two = { ...original, blocks: [original.blocks[0]!, { ...original.blocks[0]!, id: uuid() }] };
+    const result = await modifyWorkoutWithInstruction(two, 'add a round');
     expect(result.ok).toBe(false);
     expect(mockCreate).not.toHaveBeenCalled();
   });

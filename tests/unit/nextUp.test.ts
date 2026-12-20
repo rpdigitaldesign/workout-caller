@@ -3,6 +3,7 @@ import { v4 as uuid } from 'uuid';
 import { WorkoutEngine } from '@/lib/workout/engine';
 import { describeNextUp, formatSegmentAmount } from '@/lib/workout/nextUp';
 import type { Workout, WorkoutStep } from '@/lib/workout/schema';
+import { fromFlat, type FlatWorkout } from '@/lib/workout/blocks';
 
 const T0 = 1_700_000_000_000;
 const timed = (name: string, seconds: number, rest: number | null = null): WorkoutStep => ({
@@ -11,9 +12,8 @@ const timed = (name: string, seconds: number, rest: number | null = null): Worko
 const reps = (name: string, n: number, rest: number | null = null): WorkoutStep => ({
   id: uuid(), name, durationSeconds: null, reps: n, restAfterSeconds: rest, weightLb: null, notes: null, announce: null,
 });
-const workout = (steps: WorkoutStep[], over: Partial<Workout> = {}): Workout => ({
-  title: 'W', rounds: 1, roundRestSeconds: null, warmup: [], steps, cooldown: [], notes: null, tags: [], ...over,
-});
+const workout = (steps: WorkoutStep[], over: Partial<FlatWorkout> = {}): Workout =>
+  fromFlat({ title: 'W', rounds: 1, roundRestSeconds: null, warmup: [], steps, cooldown: [], notes: null, tags: [], ...over });
 
 describe('engine nextExercise', () => {
   it('skips the rest in between and points at the next real exercise', () => {

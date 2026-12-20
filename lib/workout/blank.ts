@@ -1,14 +1,13 @@
 import { v4 as uuid } from 'uuid';
 import type { Workout } from './schema';
+import { newBlock } from './blocks';
 
 export function blankWorkout(): Workout {
   return {
     title: '',
-    rounds: 1,
-    roundRestSeconds: null,
     warmup: [],
-    steps: [
-      {
+    blocks: [
+      newBlock({
         id: uuid(),
         name: '',
         durationSeconds: 30,
@@ -17,7 +16,7 @@ export function blankWorkout(): Workout {
         weightLb: null,
         notes: null,
         announce: null,
-      },
+      }),
     ],
     cooldown: [],
     notes: null,

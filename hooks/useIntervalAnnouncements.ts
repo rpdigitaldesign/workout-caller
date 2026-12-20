@@ -2,13 +2,14 @@
 
 import { useEffect, useRef } from 'react';
 import type { TimerSnapshot } from '@/lib/workout/engine';
-import { speechController, buildSegmentAnnouncement, countdownThresholdSeconds, type SpeechSettings } from '@/lib/speech/speech';
+import { speechController, buildSegmentAnnouncement, countdownThresholdSeconds, buildPositionAnnouncement, type SpeechSettings } from '@/lib/speech/speech';
 import { toneController } from '@/lib/audio/tones';
 
 interface PrevState {
   segmentIndex: number;
   state: TimerSnapshot['state'];
   roundNumber: number | null;
+  blockNumber: number | null;
 }
 
 /**
@@ -52,9 +53,9 @@ export function useIntervalAnnouncements(snapshot: TimerSnapshot, settings: Spee
 
     if (enteredNewSegment && snapshot.currentSegment) {
       lastCountdownSecondRef.current = null;
-      const roundChanged = snapshot.state === 'exercise' && snapshot.roundNumber !== null && snapshot.roundNumber !== prev?.roundNumber;
       const base = buildSegmentAnnouncement(snapshot.currentSegment, settings, snapshot.nextSegment);
-      speechParts.push(roundChanged ? `Round ${snapshot.roundNumber}. ${base}` : base);
+      const heading = buildPositionAnnouncement(snapshot, prev);
+      speechParts.push(heading ? `${heading} ${base}` : base);
       if (snapshot.state === 'exercise') toneController.playExerciseStart();
       else toneController.playRestStart();
     } else if (isTimedState && !snapshot.isManualAdvance && snapshot.remainingMs !== null) {
@@ -75,6 +76,11 @@ export function useIntervalAnnouncements(snapshot: TimerSnapshot, settings: Spee
       speechController.speak(speechParts.join(' '));
     }
 
-    prevRef.current = { segmentIndex: snapshot.segmentIndex, state: snapshot.state, roundNumber: snapshot.roundNumber };
+    prevRef.current = {
+      segmentIndex: snapshot.segmentIndex,
+      state: snapshot.state,
+      roundNumber: snapshot.roundNumber,
+      blockNumber: snapshot.blockNumber,
+    };
   });
 }

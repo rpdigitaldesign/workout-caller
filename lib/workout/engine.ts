@@ -39,9 +39,18 @@ export interface Segment {
   announce: string | null;
   /** The WorkoutStep.id this segment was built from, or null for a synthetic rest/round-rest segment. */
   stepId: string | null;
-  /** 1-based round number for 'main' segments, else null. */
+  /** 1-based round number within its block for 'main' segments, else null. */
   roundNumber: number | null;
+  /** 1-based block number for 'main' segments, else null. */
+  blockNumber: number | null;
+  /** How many rounds that block has; null outside blocks. */
+  blockRounds: number | null;
+  blockName: string | null;
 }
+
+/** Where a segment sits: which round of which block (all null in the warm-up and cool-down). */
+type Place = Pick<Segment, 'roundNumber' | 'blockNumber' | 'blockRounds' | 'blockName'>;
+const OUTSIDE_BLOCKS: Place = { roundNumber: null, blockNumber: null, blockRounds: null, blockName: null };
 
 export type CompletionReason = 'finished' | 'early' | null;
 
@@ -50,7 +59,11 @@ export interface TimerSnapshot {
   segmentIndex: number; // -1 before the workout has started
   totalSegments: number;
   roundNumber: number | null;
+  /** Rounds in the block now playing (the first block's during get-ready; 1 outside blocks). */
   totalRounds: number;
+  /** 1-based block now playing, or null in the warm-up and cool-down. */
+  blockNumber: number | null;
+  totalBlocks: number;
   /** ms remaining in the current segment; null when paused-with-no-timer, manual-advance, idle, or complete. */
   remainingMs: number | null;
   targetEndTimestamp: number | null;
@@ -74,7 +87,7 @@ const PAUSABLE_STATES: ReadonlySet<EngineState> = new Set([
 ]);
 const SKIPPABLE_STATES: ReadonlySet<EngineState> = new Set(['exercise', 'rest', 'roundRest']);
 
-function toSegment(step: WorkoutStep, origin: SegmentOrigin, roundNumber: number | null, seq: number): Segment {
+function toSegment(step: WorkoutStep, origin: SegmentOrigin, place: Place, seq: number): Segment {
   return {
     key: `${origin}-${step.id}-${seq}`,
     origin,
@@ -85,14 +98,14 @@ function toSegment(step: WorkoutStep, origin: SegmentOrigin, roundNumber: number
     weightLb: step.weightLb ?? null,
     announce: step.announce,
     stepId: step.id,
-    roundNumber,
+    ...place,
   };
 }
 
 function restSegment(
   origin: SegmentOrigin,
   seconds: number,
-  roundNumber: number | null,
+  place: Place,
   kind: Extract<SegmentKind, 'rest' | 'roundRest'>,
   seq: number,
 ): Segment {
@@ -106,77 +119,51 @@ function restSegment(
     weightLb: null,
     announce: null,
     stepId: null,
-    roundNumber,
+    ...place,
   };
 }
 
 /**
- * Flattens a Workout into an ordered list of Segments.
+ * Flattens a Workout into an ordered list of Segments: warm-up, then every round of each
+ * block in turn, then cool-down.
  *
- * Rest lives on each step as `restAfterSeconds` — the rest between that
- * step and the next one in the SAME list. This does double duty for the
- * two one-time transition rests that used to be separate workout-level
- * fields:
- * - The LAST warmup step's `restAfterSeconds` is the one-time rest before
- *   round 1 (warmup can never be the workout's true final step, since
- *   `steps` is never empty, so this always applies normally).
- * - The LAST main-section step's `restAfterSeconds`, evaluated ONLY
- *   during the final round, is the one-time rest before cooldown. During
- *   any non-final round, that same step's `restAfterSeconds` is ignored —
- *   only `roundRestSeconds` fires at that boundary — so a repeating
- *   between-round rest and a one-time pre-cooldown rest can never both
- *   fire for the same transition.
- * - Whatever step is the workout's true final step (last cooldown step,
- *   or last main step of the final round if cooldown is empty — warmup is
- *   never this step) has its `restAfterSeconds` suppressed unconditionally,
- *   even if a positive value is stored on it, to avoid a meaningless
- *   trailing rest with nothing after it. The stored value itself is left
- *   untouched so reordering later doesn't lose the user's explicit choice.
+ * Rest rules:
+ * - Between two exercises in the same list: the first one's `restAfterSeconds`.
+ * - The LAST warm-up exercise's `restAfterSeconds` is the one-time rest before block 1.
+ * - At the end of a block's round (not its final round): the block's `roundRestSeconds`.
+ * - After a block's final round: the block's `restAfterSeconds`, once. The last
+ *   exercise's own rest is never used inside a block, so the two can't double up.
+ * - Nothing is ever added after the very last exercise of the workout.
  */
 export function buildSegments(workout: Workout): Segment[] {
   const segments: Segment[] = [];
   let seq = 0;
 
-  const finalStep: WorkoutStep | undefined =
-    workout.cooldown.length > 0 ? workout.cooldown[workout.cooldown.length - 1] : workout.steps[workout.steps.length - 1];
-
-  function pushStepAndRest(step: WorkoutStep, origin: SegmentOrigin, roundNumber: number | null, suppress: boolean) {
-    segments.push(toSegment(step, origin, roundNumber, seq++));
-    if (!suppress && step.restAfterSeconds !== null && step.restAfterSeconds > 0) {
-      segments.push(restSegment(origin, step.restAfterSeconds, roundNumber, 'rest', seq++));
-    }
+  function pushRest(origin: SegmentOrigin, seconds: number | null, place: Place, kind: 'rest' | 'roundRest' = 'rest') {
+    if (seconds !== null && seconds > 0) segments.push(restSegment(origin, seconds, place, kind, seq++));
   }
 
   for (const step of workout.warmup) {
-    pushStepAndRest(step, 'warmup', null, false);
+    segments.push(toSegment(step, 'warmup', OUTSIDE_BLOCKS, seq++));
+    pushRest('warmup', step.restAfterSeconds, OUTSIDE_BLOCKS);
   }
 
-  for (let round = 1; round <= workout.rounds; round++) {
-    const isLastRound = round === workout.rounds;
-    workout.steps.forEach((step, i) => {
-      const isLastOfRound = i === workout.steps.length - 1;
-      if (isLastOfRound && !isLastRound) {
-        // Round boundary, not the final round: this step's own
-        // restAfterSeconds is ignored here — only roundRestSeconds fires,
-        // so the repeating between-round rest and any one-time
-        // pre-cooldown rest stored on this same step never double up.
-        segments.push(toSegment(step, 'main', round, seq++));
-        if (workout.roundRestSeconds !== null && workout.roundRestSeconds > 0) {
-          segments.push(restSegment('main', workout.roundRestSeconds, round, 'roundRest', seq++));
-        }
-      } else {
-        // Either an ordinary inter-exercise rest (repeats every round), or
-        // the last step of the FINAL round — in which case this step's own
-        // restAfterSeconds now serves as the one-time pre-cooldown rest.
-        const suppress = step === finalStep && isLastRound && isLastOfRound;
-        pushStepAndRest(step, 'main', round, suppress);
-      }
-    });
-  }
+  workout.blocks.forEach((block, b) => {
+    const isLastThing = b === workout.blocks.length - 1 && workout.cooldown.length === 0;
+    for (let round = 1; round <= block.rounds; round++) {
+      const place: Place = { roundNumber: round, blockNumber: b + 1, blockRounds: block.rounds, blockName: block.name };
+      block.steps.forEach((step, i) => {
+        segments.push(toSegment(step, 'main', place, seq++));
+        if (i < block.steps.length - 1) pushRest('main', step.restAfterSeconds, place);
+        else if (round < block.rounds) pushRest('main', block.roundRestSeconds, place, 'roundRest');
+        else if (!isLastThing) pushRest('main', block.restAfterSeconds, place);
+      });
+    }
+  });
 
   workout.cooldown.forEach((step, i) => {
-    const suppress = i === workout.cooldown.length - 1; // true end of the workout — always suppressed
-    pushStepAndRest(step, 'cooldown', null, suppress);
+    segments.push(toSegment(step, 'cooldown', OUTSIDE_BLOCKS, seq++));
+    if (i < workout.cooldown.length - 1) pushRest('cooldown', step.restAfterSeconds, OUTSIDE_BLOCKS);
   });
 
   return segments;
@@ -188,7 +175,8 @@ export interface WorkoutEngineOptions {
 
 export class WorkoutEngine {
   private segments: Segment[];
-  private readonly totalRounds: number;
+  private readonly totalBlocks: number;
+  private readonly firstBlockRounds: number;
   private readonly maxCascade: number;
   private readonly getReadySeconds: number;
 
@@ -206,7 +194,8 @@ export class WorkoutEngine {
 
   constructor(workout: Workout, options: WorkoutEngineOptions) {
     this.segments = buildSegments(workout);
-    this.totalRounds = workout.rounds;
+    this.totalBlocks = workout.blocks.length;
+    this.firstBlockRounds = workout.blocks[0]?.rounds ?? 1;
     this.maxCascade = this.segments.length + 2;
     this.getReadySeconds = Math.max(0, options.getReadySeconds);
   }
@@ -365,7 +354,9 @@ export class WorkoutEngine {
       segmentIndex: this.segmentIndex,
       totalSegments: this.segments.length,
       roundNumber: segment?.roundNumber ?? null,
-      totalRounds: this.totalRounds,
+      totalRounds: segment ? (segment.blockRounds ?? 1) : this.firstBlockRounds,
+      blockNumber: segment?.blockNumber ?? null,
+      totalBlocks: this.totalBlocks,
       remainingMs,
       targetEndTimestamp: this.targetEndTimestamp,
       elapsedTotalMs,
