@@ -19,10 +19,12 @@ import {
   toSetResult,
 } from '@/lib/workout/setResults';
 import { createSession } from '@/lib/database/sessions';
+import { fromFlat } from '@/lib/workout/blocks';
+import { migrateWorkout } from '@/lib/workout/migrate';
 
 const seg = (over: Partial<Segment> = {}): Segment => ({
   key: 'k', origin: 'main', kind: 'exercise', name: 'Goblet Squat', durationSeconds: null, reps: 10, weightLb: null, announce: null,
-  stepId: 'step-1', roundNumber: 1, ...over,
+  stepId: 'step-1', roundNumber: 1, blockNumber: 1, blockRounds: 1, blockName: null, ...over,
 });
 const res = (over: Partial<SetResult> = {}): SetResult => ({
   stepId: 'step-1', name: 'Goblet Squat', origin: 'main', round: 1, weightLb: 25, ...over,
@@ -89,8 +91,8 @@ describe('reading stored results', () => {
   it('a session saved before weights existed still loads, with no results', () => {
     const parsed = WorkoutSessionSchema.safeParse({
       id: crypto.randomUUID(), userId: crypto.randomUUID(),
-      workoutSnapshot: { title: 'T', rounds: 1, roundRestSeconds: null, warmup: [], cooldown: [], notes: null, tags: [],
-        steps: [{ id: crypto.randomUUID(), name: 'A', durationSeconds: 30, reps: null, restAfterSeconds: null, notes: null, announce: null }] },
+      workoutSnapshot: migrateWorkout({ title: 'T', rounds: 1, roundRestSeconds: null, warmup: [], cooldown: [], notes: null, tags: [],
+        steps: [{ id: crypto.randomUUID(), name: 'A', durationSeconds: 30, reps: null, restAfterSeconds: null, notes: null, announce: null }] }),
       title: 'T', startedAt: '2026-11-01T10:00:00.000Z', status: 'completed', createdAt: '2026-11-01T10:00:00.000Z',
     });
     expect(parsed.success).toBe(true);
@@ -141,7 +143,7 @@ describe('engine previousSegment', () => {
   it('during a rest, is the exercise that was just finished', () => {
     const step = (name: string, rest: number | null) => ({ id: crypto.randomUUID(), name, durationSeconds: 30, reps: null, restAfterSeconds: rest, weightLb: null, notes: null, announce: null });
     const engine = new WorkoutEngine(
-      { title: 'W', rounds: 1, roundRestSeconds: null, warmup: [], steps: [step('Squats', 20), step('Plank', null)], cooldown: [], notes: null, tags: [] },
+      fromFlat({ title: 'W', rounds: 1, roundRestSeconds: null, warmup: [], steps: [step('Squats', 20), step('Plank', null)], cooldown: [], notes: null, tags: [] }),
       { getReadySeconds: 0 },
     );
     const T0 = 1_700_000_000_000;

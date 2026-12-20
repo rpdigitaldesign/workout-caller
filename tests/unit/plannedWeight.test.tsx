@@ -20,9 +20,10 @@ vi.mock('@/lib/audio/tones', () => ({ toneController: { init: vi.fn(), play: vi.
 
 import { ActiveRun } from '@/components/workout-run/ActiveRun';
 import type { Workout } from '@/lib/workout/schema';
+import { fromFlat } from '@/lib/workout/blocks';
 
 function workout(weightLb: number | null): Workout {
-  return {
+  return fromFlat({
     title: 'Legs',
     rounds: 1,
     roundRestSeconds: null,
@@ -33,7 +34,7 @@ function workout(weightLb: number | null): Workout {
     cooldown: [],
     notes: null,
     tags: [],
-  };
+  });
 }
 
 async function runToEnd() {

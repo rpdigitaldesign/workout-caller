@@ -1,4 +1,5 @@
 import type { Workout } from './schema';
+import { migrateWorkout } from './migrate';
 
 /**
  * Ephemeral client-side handoff for a not-yet-saved workout draft between
@@ -33,7 +34,13 @@ export function loadDraft(draftId: string): WorkoutDraft | null {
   const raw = window.sessionStorage.getItem(keyFor(draftId));
   if (!raw) return null;
   try {
-    return JSON.parse(raw) as WorkoutDraft;
+    const draft = JSON.parse(raw) as WorkoutDraft;
+    // A draft left over from before an app update may be in an older shape.
+    return {
+      ...draft,
+      workout: migrateWorkout(draft.workout) as Workout,
+      ...(draft.originalWorkout ? { originalWorkout: migrateWorkout(draft.originalWorkout) as Workout } : {}),
+    };
   } catch {
     return null;
   }

@@ -35,6 +35,12 @@ export function RestScreen({
   adjust?: { remaining: number; onOpen: () => void } | null;
 }) {
   const segment = snapshot.currentSegment!;
+  // Coming up: a different block from the one just done (or the first one, after the warm-up).
+  const next = snapshot.nextSegment;
+  const nextBlock =
+    next && snapshot.totalBlocks > 1 && next.blockNumber !== null && next.blockNumber !== segment.blockNumber
+      ? next.blockName || `Block ${next.blockNumber}`
+      : null;
   const seconds = snapshot.remainingMs !== null ? Math.ceil(snapshot.remainingMs / 1000) : null;
   const fraction =
     segment.durationSeconds && snapshot.remainingMs !== null ? 1 - snapshot.remainingMs / (segment.durationSeconds * 1000) : 0;
@@ -51,7 +57,7 @@ export function RestScreen({
         </p>
         {snapshot.nextSegment && (
           <div className="min-h-0">
-            <p className="text-sm font-semibold uppercase tracking-widest text-text-muted short:text-xs">Next</p>
+            <p className="text-sm font-semibold uppercase tracking-widest text-text-muted short:text-xs">{nextBlock ? `Next · ${nextBlock}` : 'Next'}</p>
             <p className="line-clamp-1 text-3xl font-bold short:text-xl">{snapshot.nextSegment.name}</p>
             {formatSegmentDetail(snapshot.nextSegment) && (
               <p className="text-lg text-text-muted short:hidden">{formatSegmentDetail(snapshot.nextSegment)}</p>

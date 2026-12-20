@@ -1,3 +1,5 @@
+import { v4 as uuid } from 'uuid';
+
 /**
  * Best-effort normalizer from a possibly-legacy-shaped raw workout value
  * (as read straight from Supabase jsonb, before any validation) to the
@@ -24,6 +26,10 @@
  * - A step with neither `reps` nor `durationSeconds` set: assigned a
  *   default 30s duration (a real, visible behavior change for that narrow
  *   case, accepted as simpler than preserving a true "no amount" state).
+ *
+ * - A single `steps` list with workout-level `rounds` and `roundRestSeconds`
+ *   (before blocks existed): becomes one block, with the last step's rest as the
+ *   block's `restAfterSeconds`, so playback is unchanged.
  *
  * This is a solo-developer, early-stage app with limited existing saved
  * data — the bar here is "doesn't crash / doesn't silently corrupt," not
@@ -91,7 +97,32 @@ function looksLegacy(raw: Record<string, unknown>): boolean {
   return false;
 }
 
+/** Turns the pre-blocks shape (steps + rounds) into a single block. Anything else is left as it is. */
+function intoBlocks(raw: unknown): unknown {
+  if (!isPlainObject(raw) || 'blocks' in raw || !Array.isArray(raw.steps)) return raw;
+  const { steps, rounds, roundRestSeconds, ...rest } = raw;
+  const list = steps as unknown[];
+  const last = list[list.length - 1];
+  return {
+    ...rest,
+    blocks: [
+      {
+        id: uuid(),
+        name: null,
+        rounds: rounds ?? 1,
+        roundRestSeconds: roundRestSeconds ?? null,
+        restAfterSeconds: isPlainObject(last) ? (last.restAfterSeconds ?? null) : null,
+        steps: list,
+      },
+    ],
+  };
+}
+
 export function migrateWorkout(raw: unknown): unknown {
+  return intoBlocks(migrateLegacyRest(raw));
+}
+
+function migrateLegacyRest(raw: unknown): unknown {
   if (!isPlainObject(raw)) return raw;
   if (!looksLegacy(raw)) return raw;
 

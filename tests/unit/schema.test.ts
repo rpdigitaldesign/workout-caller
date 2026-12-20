@@ -12,12 +12,16 @@ function validStep(overrides: Partial<Record<string, unknown>> = {}) {
   };
 }
 
-function validWorkout(overrides: Partial<Record<string, unknown>> = {}) {
+/** A one-block workout; `rounds`, `roundRestSeconds` and `steps` apply to that block. */
+function validWorkout({
+  rounds = 3,
+  roundRestSeconds = 30,
+  steps = [validStep()],
+  ...overrides
+}: Partial<Record<string, unknown>> = {}) {
   return {
     title: 'Leg Day',
-    rounds: 3,
-    roundRestSeconds: 30,
-    steps: [validStep()],
+    blocks: [{ id: uuid(), rounds, roundRestSeconds, steps }],
     ...overrides,
   };
 }
@@ -110,6 +114,14 @@ describe('WorkoutSchema', () => {
     expect(parsed).not.toHaveProperty('preCooldownRestSeconds');
   });
 
+  it('needs at least one block, and no more than the maximum', () => {
+    expect(WorkoutSchema.safeParse(validWorkout({ blocks: [] })).success).toBe(false);
+    const block = () => ({ id: uuid(), steps: [validStep()] });
+    const many = (n: number) => Array.from({ length: n }, block);
+    expect(WorkoutSchema.safeParse(validWorkout({ blocks: many(LIMITS.MAX_BLOCKS) })).success).toBe(true);
+    expect(WorkoutSchema.safeParse(validWorkout({ blocks: many(LIMITS.MAX_BLOCKS + 1) })).success).toBe(false);
+  });
+
   it('rejects a negative roundRestSeconds', () => {
     expect(WorkoutSchema.safeParse(validWorkout({ roundRestSeconds: -5 })).success).toBe(false);
   });
@@ -167,13 +179,13 @@ describe('WorkoutCommandSchema', () => {
 describe('planned weight on a step', () => {
   it('is optional: steps without it parse with null (older saved workouts stay valid)', () => {
     const parsed = WorkoutSchema.parse(validWorkout());
-    expect(parsed.steps.every((s) => s.weightLb === null)).toBe(true);
+    expect(parsed.blocks[0]!.steps.every((s) => s.weightLb === null)).toBe(true);
   });
 
   it('accepts a positive weight and rejects zero, negative and absurd values', () => {
     const withWeight = (weightLb: number) => {
-      const w = validWorkout() as { steps: Array<Record<string, unknown>> };
-      w.steps[0]!.weightLb = weightLb;
+      const w = validWorkout() as { blocks: Array<{ steps: Array<Record<string, unknown>> }> };
+      w.blocks[0]!.steps[0]!.weightLb = weightLb;
       return WorkoutSchema.safeParse(w).success;
     };
     expect(withWeight(45)).toBe(true);

@@ -1,5 +1,6 @@
 import type { Workout, WorkoutStep } from '@/lib/workout/schema';
 import { Card } from '@/components/ui/Card';
+import { toFlat } from '@/lib/workout/blocks';
 import { formatWeight } from '@/lib/workout/setResults';
 
 interface StepDiffRow {
@@ -44,7 +45,11 @@ function describeStep(step: WorkoutStep): string {
   return `${step.name}${weight}`;
 }
 
-export function DiffPreview({ original, modified }: { original: Workout; modified: Workout }) {
+export function DiffPreview({ original: originalWorkout, modified: modifiedWorkout }: { original: Workout; modified: Workout }) {
+  // AI changes are only offered for one-block workouts, so both sides have a flat form.
+  const original = toFlat(originalWorkout);
+  const modified = toFlat(modifiedWorkout);
+  if (!original || !modified) return null;
   const rows = diffStepLists(original.steps, modified.steps).filter((r) => r.kind !== 'unchanged');
   const roundsChanged = original.rounds !== modified.rounds;
   const roundRestChanged = original.roundRestSeconds !== modified.roundRestSeconds;

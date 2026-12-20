@@ -72,9 +72,11 @@ function SessionCard({ session }: { session: WorkoutSession }) {
         <Button size="md" variant="secondary" onClick={() => setScheduling(true)}>
           Schedule Again
         </Button>
-        <Button size="md" variant="secondary" onClick={handleModify}>
-          Create Modified Version
-        </Button>
+        {session.workoutSnapshot.blocks.length === 1 && (
+          <Button size="md" variant="secondary" onClick={handleModify}>
+            Create Modified Version
+          </Button>
+        )}
       </div>
       <ScheduleSheet
         open={scheduling}

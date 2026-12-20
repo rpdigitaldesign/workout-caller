@@ -88,17 +88,20 @@ export default function SessionDetailPage() {
         </Card>
       )}
 
-      <Card className="mb-4">
-        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-text-muted">
-          {workout.rounds} round{workout.rounds === 1 ? '' : 's'}
-          {workout.roundRestSeconds ? ` · ${workout.roundRestSeconds}s between rounds` : ''}
-        </h2>
-        <ul>
-          {workout.steps.map((s) => (
-            <StepLine key={s.id} step={s} />
-          ))}
-        </ul>
-      </Card>
+      {workout.blocks.map((block, index) => (
+        <Card key={block.id} className="mb-4">
+          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-text-muted">
+            {workout.blocks.length > 1 ? `${block.name || `Block ${index + 1}`} · ` : ''}
+            {block.rounds} round{block.rounds === 1 ? '' : 's'}
+            {block.roundRestSeconds && block.rounds > 1 ? ` · ${block.roundRestSeconds}s between rounds` : ''}
+          </h2>
+          <ul>
+            {block.steps.map((s) => (
+              <StepLine key={s.id} step={s} />
+            ))}
+          </ul>
+        </Card>
+      ))}
 
       {workout.cooldown.length > 0 && (
         <Card className="mb-4">

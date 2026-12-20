@@ -1,6 +1,7 @@
 import { get, set, del } from 'idb-keyval';
 import type { SetResult, Workout } from '@/lib/workout/schema';
 import type { RemainingAdjustment } from '@/lib/workout/adjust';
+import { migrateWorkout } from '@/lib/workout/migrate';
 
 const ACTIVE_WORKOUT_KEY = 'workout-caller:active-workout';
 
@@ -35,7 +36,8 @@ export async function saveActiveWorkout(state: ActiveWorkoutRecovery): Promise<v
 
 export async function loadActiveWorkout(): Promise<ActiveWorkoutRecovery | null> {
   const value = await get<ActiveWorkoutRecovery>(ACTIVE_WORKOUT_KEY);
-  return value ?? null;
+  // A run saved before an app update may hold the workout in an older shape.
+  return value ? { ...value, workout: migrateWorkout(value.workout) as Workout } : null;
 }
 
 export async function clearActiveWorkout(): Promise<void> {

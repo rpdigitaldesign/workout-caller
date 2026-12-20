@@ -22,9 +22,14 @@ export interface StepRowProps {
   onChange: (next: WorkoutStep) => void;
   onDelete: () => void;
   onDuplicate: () => void;
+  /** True for the last exercise of a block, whose own rest is never used (the block's rests apply). */
+  restUnused?: boolean;
+  /** Where this exercise can be moved to; omitted when there is only one block. */
+  moveTargets?: Array<{ id: string; label: string }>;
+  onMove?: (targetId: string) => void;
 }
 
-export function StepRow({ step, section, onChange, onDelete, onDuplicate }: StepRowProps) {
+export function StepRow({ step, section, onChange, onDelete, onDuplicate, restUnused, moveTargets, onMove }: StepRowProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: step.id });
   const amountInputRef = useRef<HTMLInputElement>(null);
 
@@ -153,7 +158,7 @@ export function StepRow({ step, section, onChange, onDelete, onDuplicate }: Step
           </select>
         </div>
 
-        <div className="flex items-center gap-1 text-xs text-text-muted">
+        <div className={`flex items-center gap-1 text-xs text-text-muted ${restUnused ? 'hidden' : ''}`}>
           <span>Rest</span>
           <input
             aria-label="Rest after this step, in seconds"
@@ -186,6 +191,22 @@ export function StepRow({ step, section, onChange, onDelete, onDuplicate }: Step
           />
           <span>lb</span>
         </div>
+
+        {moveTargets && moveTargets.length > 0 && onMove && (
+          <select
+            aria-label={`Move ${step.name.trim() || 'step'} to another block`}
+            value=""
+            onChange={(e) => e.target.value && onMove(e.target.value)}
+            className="focus-ring ml-auto w-28 rounded-lg border border-border bg-bg px-2 py-1.5 text-xs text-text-muted"
+          >
+            <option value="">Move to…</option>
+            {moveTargets.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
     </div>
   );

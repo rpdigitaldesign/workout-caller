@@ -1,6 +1,7 @@
 'use client';
 
 import { Card } from '@/components/ui/Card';
+import { describeStructure, mainSteps } from '@/lib/workout/blocks';
 import { Button } from '@/components/ui/Button';
 import { DiffPreview } from './DiffPreview';
 import type { CommandPreview } from '@/lib/commands/executeCommand';
@@ -85,8 +86,8 @@ export function CommandConfirmPreview({ preview, onChoose, onConfirm, onCancel, 
       <Card>
         <h2 className="mb-1 text-lg font-semibold">{preview.reference.title}</h2>
         <p className="text-sm text-text-muted">
-          {preview.reference.workout.rounds} round{preview.reference.workout.rounds === 1 ? '' : 's'} ·{' '}
-          {preview.reference.workout.steps.length} step{preview.reference.workout.steps.length === 1 ? '' : 's'}
+          {describeStructure(preview.reference.workout)} · {mainSteps(preview.reference.workout).length} exercise
+          {mainSteps(preview.reference.workout).length === 1 ? '' : 's'}
         </p>
         <Button variant="ghost" className="mt-3" onClick={onCancel}>
           Dismiss

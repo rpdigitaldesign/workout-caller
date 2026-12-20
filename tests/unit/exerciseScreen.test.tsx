@@ -5,10 +5,10 @@ import type { Segment, TimerSnapshot } from '@/lib/workout/engine';
 
 const segment = (over: Partial<Segment> = {}): Segment => ({
   key: 'k', origin: 'main', kind: 'exercise', name: 'Push-ups', durationSeconds: null, reps: 12, weightLb: null, announce: null,
-  stepId: 's', roundNumber: 1, ...over,
+  stepId: 's', roundNumber: 1, blockNumber: 1, blockRounds: 1, blockName: null, ...over,
 });
 const snapshot = (over: Partial<TimerSnapshot> = {}): TimerSnapshot => ({
-  state: 'exercise', segmentIndex: 0, totalSegments: 3, roundNumber: 1, totalRounds: 1, remainingMs: null, targetEndTimestamp: null,
+  state: 'exercise', segmentIndex: 0, totalSegments: 3, roundNumber: 1, totalRounds: 1, blockNumber: 1, totalBlocks: 1, remainingMs: null, targetEndTimestamp: null,
   elapsedTotalMs: 0, isManualAdvance: true, currentSegment: segment(), nextSegment: null, nextExercise: null, previousSegment: null,
   prevAvailable: false, completionReason: null, ...over,
 });

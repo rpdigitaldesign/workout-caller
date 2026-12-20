@@ -13,6 +13,7 @@ import { createSupabaseBrowserClient } from '@/lib/database/supabaseClient';
 import { deleteTemplate, duplicateTemplate } from '@/lib/database/templates';
 import { scheduleWorkoutOnDates } from '@/lib/database/scheduled';
 import { describeLastDone, type TemplateUsage } from '@/lib/workout/templateList';
+import { describeStructure } from '@/lib/workout/blocks';
 import { saveDraft } from '@/lib/workout/draftStore';
 import type { ModifyWorkoutResult, WorkoutTemplate } from '@/lib/workout/schema';
 import { formatDuration, estimateWorkoutDuration } from '@/lib/workout/duration';
@@ -90,7 +91,7 @@ export function TemplateCard({
       <h3 className="truncate text-base font-semibold leading-snug">{template.workout.title}</h3>
       <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-text-muted">
         <span>
-          {template.workout.rounds} round{template.workout.rounds === 1 ? '' : 's'} · {formatDuration(estimate.totalSeconds)}
+          {describeStructure(template.workout)} · {formatDuration(estimate.totalSeconds)}
           {estimate.hasManualSteps ? '+' : ''} · {describeLastDone(usage?.lastAt)}
           {usage && usage.count > 1 ? ` · done ${usage.count} times` : ''}
         </span>
@@ -118,7 +119,10 @@ export function TemplateCard({
           items={[
             { label: 'Start Now', onSelect: handleStart },
             { label: 'Duplicate', onSelect: () => void handleDuplicate() },
-            { label: 'Create Modified Version', onSelect: () => setModifying((v) => !v) },
+            // The AI only understands one list of exercises, so it is not offered for several blocks.
+            ...(template.workout.blocks.length === 1
+              ? [{ label: 'Create Modified Version', onSelect: () => setModifying((v) => !v) }]
+              : []),
             { label: 'Delete', danger: true, onSelect: () => setConfirmDelete(true) },
           ]}
         />

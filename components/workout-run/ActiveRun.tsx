@@ -6,6 +6,7 @@ import { v4 as uuid } from 'uuid';
 import { useWorkoutTimer } from '@/hooks/useWorkoutTimer';
 import { useLeaveGuard } from '@/hooks/useLeaveGuard';
 import { useSetResults } from '@/hooks/useSetResults';
+import { describeStructure } from '@/lib/workout/blocks';
 import { resolveSetResults, segmentSetKey } from '@/lib/workout/setResults';
 import { buildSegments, type Segment } from '@/lib/workout/engine';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
@@ -76,7 +77,7 @@ export function ActiveRun({ runId, workout, templateId, scheduledWorkoutId, isRe
     const setId = segmentSetKey(weightSegment);
     if (setId === null) return null;
     const { logged, suggestion } = sets.entryFor(weightSegment);
-    const set = weightSegment.roundNumber !== null && snapshot.totalRounds > 1 ? ` · set ${weightSegment.roundNumber}` : '';
+    const set = weightSegment.roundNumber !== null && (weightSegment.blockRounds ?? 1) > 1 ? ` · set ${weightSegment.roundNumber}` : '';
     return {
       setId,
       label: `${weightSegment.name}${set}`,
@@ -235,7 +236,7 @@ export function ActiveRun({ runId, workout, templateId, scheduledWorkoutId, isRe
 
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-hidden short:gap-1.5">
           <p className="text-text-muted short:text-sm">
-            {workout.rounds} round{workout.rounds === 1 ? '' : 's'} · Estimated {formatDuration(estimate.totalSeconds)}
+            {describeStructure(workout)} · Estimated {formatDuration(estimate.totalSeconds)}
             {estimate.hasManualSteps ? '+' : ''}
           </p>
           <p className="line-clamp-2 max-w-sm text-sm text-text-muted short:hidden">
