@@ -33,7 +33,7 @@ export function estimateWorkoutDuration(workout: Workout): EstimatedDuration {
     if (segment.durationSeconds !== null) {
       totalSeconds += segment.durationSeconds;
     } else if (segment.reps !== null) {
-      totalSeconds += segment.reps * REP_DURATION_ESTIMATE_SECONDS;
+      totalSeconds += segment.reps * REP_DURATION_ESTIMATE_SECONDS * (segment.side === 'each' ? 2 : 1);
       hasManualSteps = true;
     } else {
       hasManualSteps = true;

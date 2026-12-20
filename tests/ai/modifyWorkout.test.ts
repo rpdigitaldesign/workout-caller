@@ -117,4 +117,10 @@ describe('workouts with several blocks', () => {
     expect(result.ok).toBe(false);
     expect(mockCreate).not.toHaveBeenCalled();
   });
+
+  it('refuses stretch workouts too', async () => {
+    const result = await modifyWorkoutWithInstruction({ ...original, type: 'stretch' }, 'add a round');
+    expect(result.ok).toBe(false);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
 });

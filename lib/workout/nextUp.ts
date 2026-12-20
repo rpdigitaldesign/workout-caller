@@ -4,9 +4,16 @@ import { formatWeight } from './setResults';
 
 /** "12 reps", "0:45", or "" for an exercise with no amount set (the user advances it manually). */
 export function formatSegmentAmount(segment: Segment): string {
-  if (segment.reps !== null) return `${segment.reps} rep${segment.reps === 1 ? '' : 's'}`;
+  if (segment.reps !== null) {
+    return `${segment.reps} rep${segment.reps === 1 ? '' : 's'}${segment.side === 'each' ? ' each side' : ''}`;
+  }
   if (segment.durationSeconds !== null) return formatDuration(segment.durationSeconds);
   return '';
+}
+
+/** "Quad stretch", or "Quad stretch (left)" for one side of a both-sides exercise. */
+export function segmentTitle(segment: Segment): string {
+  return segment.side === 'left' || segment.side === 'right' ? `${segment.name} (${segment.side})` : segment.name;
 }
 
 /** "12 reps · 45 lb", "0:45 · 20 lb", or just the part that exists. */
@@ -15,7 +22,7 @@ export function formatSegmentDetail(segment: Segment): string {
 }
 
 function nameWithAmount(segment: Segment): string {
-  return [segment.name, formatSegmentDetail(segment)].filter(Boolean).join(' · ');
+  return [segmentTitle(segment), formatSegmentDetail(segment)].filter(Boolean).join(' · ');
 }
 
 /**
@@ -27,6 +34,7 @@ export function describeNextUp(snapshot: Pick<TimerSnapshot, 'nextSegment' | 'ne
   const { nextSegment, nextExercise } = snapshot;
   if (!nextSegment) return null;
   if (nextSegment.kind === 'exercise') return nameWithAmount(nextSegment);
-  const rest = nextSegment.durationSeconds !== null ? `Rest ${formatDuration(nextSegment.durationSeconds)}` : 'Rest';
+  const label = nextSegment.isSwitch ? 'Switch sides' : 'Rest';
+  const rest = nextSegment.durationSeconds !== null ? `${label} ${formatDuration(nextSegment.durationSeconds)}` : label;
   return nextExercise ? `${rest}, then ${nameWithAmount(nextExercise)}` : rest;
 }

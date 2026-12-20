@@ -40,8 +40,9 @@ function diffStepLists(before: WorkoutStep[], after: WorkoutStep[]): StepDiffRow
 
 function describeStep(step: WorkoutStep): string {
   const weight = step.weightLb !== null ? ` · ${formatWeight(step.weightLb)}` : '';
-  if (step.reps !== null) return `${step.name} — ${step.reps} reps${weight}`;
-  if (step.durationSeconds !== null) return `${step.name} — ${step.durationSeconds} sec${weight}`;
+  const sides = step.eachSide ? ' each side' : '';
+  if (step.reps !== null) return `${step.name} — ${step.reps} reps${sides}${weight}`;
+  if (step.durationSeconds !== null) return `${step.name} — ${step.durationSeconds} sec${sides}${weight}`;
   return `${step.name}${weight}`;
 }
 

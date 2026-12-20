@@ -1,6 +1,6 @@
 import type { TimerSnapshot } from '@/lib/workout/engine';
 import { formatDuration } from '@/lib/workout/duration';
-import { formatSegmentDetail } from '@/lib/workout/nextUp';
+import { formatSegmentDetail, segmentTitle } from '@/lib/workout/nextUp';
 import { ProgressBar } from './ProgressBar';
 import { Button } from '@/components/ui/Button';
 import { WeightLogger, type WeightLoggerProps } from './WeightLogger';
@@ -47,8 +47,10 @@ export function RestScreen({
 
   return (
     <div className="flex h-safe-dvh flex-col items-center overflow-hidden bg-[#071a26] px-6 py-8 short:py-3 text-center">
-      <p className="mt-2 shrink-0 text-4xl font-extrabold uppercase tracking-widest text-rest sm:text-5xl short:text-2xl">
-        Rest
+      <p
+        className={`mt-2 shrink-0 font-extrabold uppercase tracking-widest text-rest sm:text-5xl short:text-2xl ${segment.isSwitch ? 'text-3xl' : 'text-4xl'}`}
+      >
+        {segment.isSwitch ? 'Switch sides' : 'Rest'}
       </p>
 
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 overflow-hidden short:gap-2">
@@ -58,7 +60,7 @@ export function RestScreen({
         {snapshot.nextSegment && (
           <div className="min-h-0">
             <p className="text-sm font-semibold uppercase tracking-widest text-text-muted short:text-xs">{nextBlock ? `Next · ${nextBlock}` : 'Next'}</p>
-            <p className="line-clamp-1 text-3xl font-bold short:text-xl">{snapshot.nextSegment.name}</p>
+            <p className="line-clamp-1 text-3xl font-bold short:text-xl">{segmentTitle(snapshot.nextSegment)}</p>
             {formatSegmentDetail(snapshot.nextSegment) && (
               <p className="text-lg text-text-muted short:hidden">{formatSegmentDetail(snapshot.nextSegment)}</p>
             )}

@@ -1,3 +1,4 @@
+import { TypeBadge } from '@/components/ui/TypeBadge';
 import { STATUS_ICON, STATUS_LABEL, type CalendarItem } from '@/lib/calendar/items';
 
 export function AgendaView({
@@ -28,6 +29,11 @@ export function AgendaView({
             <p key={item.id} className="mt-1 text-sm text-text-muted">
               {STATUS_ICON[item.status]} {item.title} · {STATUS_LABEL[item.status]}
               {item.time ? ` · ${item.time}` : ''}
+              {item.type && (
+                <span className="ml-2">
+                  <TypeBadge type={item.type} />
+                </span>
+              )}
             </p>
           ))}
         </button>

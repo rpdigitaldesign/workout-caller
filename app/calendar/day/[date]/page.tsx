@@ -30,6 +30,8 @@ import {
   deleteScheduledWorkout,
 } from '@/lib/database/scheduled';
 import { listSessionsBetween } from '@/lib/database/sessions';
+import { TypeBadge } from '@/components/ui/TypeBadge';
+import { TYPE_STYLE, workoutType } from '@/lib/workout/types';
 import { saveDraft } from '@/lib/workout/draftStore';
 import { formatDuration } from '@/lib/workout/duration';
 import type { ScheduledWorkout, WorkoutSession } from '@/lib/workout/schema';
@@ -64,10 +66,12 @@ function ScheduledCard({
     <Card
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={isDragging ? 'relative z-10 opacity-60' : ''}
+      className={`${TYPE_STYLE[workoutType(item.workoutSnapshot)].stripe} ${isDragging ? 'relative z-10 opacity-60' : ''}`}
     >
       <div className="flex items-center justify-between">
-        <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">Scheduled</p>
+        <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-text-muted">
+          Scheduled <TypeBadge type={workoutType(item.workoutSnapshot)} />
+        </p>
         {reorderable && (
           <button
             type="button"
@@ -155,9 +159,9 @@ function ScheduledCard({
 function CompletedCard({ session }: { session: WorkoutSession }) {
   const router = useRouter();
   return (
-    <Card>
-      <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">
-        {session.status === 'partial' ? 'Partial' : 'Completed'}
+    <Card className={TYPE_STYLE[workoutType(session.workoutSnapshot)].stripe}>
+      <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-text-muted">
+        {session.status === 'partial' ? 'Partial' : 'Completed'} <TypeBadge type={workoutType(session.workoutSnapshot)} />
       </p>
       <h3 className="text-lg font-semibold">{session.title}</h3>
       <p className="text-text-muted">

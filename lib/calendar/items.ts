@@ -1,4 +1,5 @@
-import type { ScheduledWorkout, WorkoutSession } from '@/lib/workout/schema';
+import type { ScheduledWorkout, WorkoutSession, WorkoutType } from '@/lib/workout/schema';
+import { workoutType } from '@/lib/workout/types';
 import { compareNullsLast } from './order';
 
 export type CalendarItemStatus = 'scheduled' | 'completed' | 'partial' | 'skipped' | 'cancelled';
@@ -10,6 +11,7 @@ export interface CalendarItem {
   date: string; // YYYY-MM-DD, local calendar date
   time: string | null;
   status: CalendarItemStatus;
+  type?: WorkoutType;
   /** Manual position within the day for a scheduled workout (null = not arranged, and for sessions). */
   sortOrder?: number | null;
 }
@@ -46,6 +48,7 @@ export function buildCalendarItems(scheduled: ScheduledWorkout[], sessions: Work
       date: s.scheduledDate,
       time: s.scheduledTime,
       status: s.status,
+      type: workoutType(s.workoutSnapshot),
       sortOrder: s.sortOrder,
     });
   }
@@ -58,6 +61,7 @@ export function buildCalendarItems(scheduled: ScheduledWorkout[], sessions: Work
       title: s.title,
       date,
       time: localTimeOnly(s.startedAt),
+      type: workoutType(s.workoutSnapshot),
       status: s.status === 'completed' ? 'completed' : s.status === 'partial' ? 'partial' : 'cancelled',
     });
   }

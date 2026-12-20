@@ -1,5 +1,7 @@
 'use client';
 
+import { TypeBadge } from '@/components/ui/TypeBadge';
+import { canAiModify, TYPE_STYLE, workoutType } from '@/lib/workout/types';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { v4 as uuid } from 'uuid';
@@ -87,9 +89,10 @@ export function TemplateCard({
   };
 
   return (
-    <Card className="p-3">
+    <Card className={`p-3 ${TYPE_STYLE[workoutType(template.workout)].stripe}`}>
       <h3 className="truncate text-base font-semibold leading-snug">{template.workout.title}</h3>
       <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-text-muted">
+        <TypeBadge type={workoutType(template.workout)} />
         <span>
           {describeStructure(template.workout)} · {formatDuration(estimate.totalSeconds)}
           {estimate.hasManualSteps ? '+' : ''} · {describeLastDone(usage?.lastAt)}
@@ -120,7 +123,7 @@ export function TemplateCard({
             { label: 'Start Now', onSelect: handleStart },
             { label: 'Duplicate', onSelect: () => void handleDuplicate() },
             // The AI only understands one list of exercises, so it is not offered for several blocks.
-            ...(template.workout.blocks.length === 1
+            ...(canAiModify(template.workout)
               ? [{ label: 'Create Modified Version', onSelect: () => setModifying((v) => !v) }]
               : []),
             { label: 'Delete', danger: true, onSelect: () => setConfirmDelete(true) },

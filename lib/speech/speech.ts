@@ -79,6 +79,7 @@ export function buildSegmentAnnouncement(
   if (segment.announce) return segment.announce;
 
   if (segment.kind === 'rest' || segment.kind === 'roundRest') {
+    if (segment.isSwitch) return 'Switch sides.';
     if (settings.restAnnouncementStyle === 'restAndNext' && nextSegment) {
       return `Rest. Next: ${nextSegment.name}.`;
     }
@@ -86,13 +87,15 @@ export function buildSegmentAnnouncement(
   }
 
   const weight = segment.weightLb !== null ? ` ${spokenWeight(segment.weightLb)}.` : '';
+  const name = segment.side === 'left' || segment.side === 'right' ? `${segment.name}, ${segment.side} side` : segment.name;
+  const eachSide = segment.side === 'each' ? ' each side' : '';
   if (segment.reps !== null) {
-    return `${segment.name}. ${segment.reps} reps.${weight}`;
+    return `${name}. ${segment.reps} reps${eachSide}.${weight}`;
   }
   if (settings.announceDuration && segment.durationSeconds !== null) {
-    return `${segment.name}. ${segment.durationSeconds} seconds.${weight}`;
+    return `${name}. ${segment.durationSeconds} seconds.${weight}`;
   }
-  return `${segment.name}.${weight}`;
+  return `${name}${eachSide ? `,${eachSide}` : ''}.${weight}`;
 }
 
 /** "40 pounds", "1 pound", "27.5 pounds" — how a planned weight is read out. */

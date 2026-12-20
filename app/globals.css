@@ -36,6 +36,9 @@
   --color-warn: #fbbf24;
   --color-danger: #f87171;
   --color-rest: #38bdf8;
+  --color-strength: #fb923c;
+  --color-stretch: #c084fc;
+  --color-cardio: #4ade80;
   --font-sans:
     -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 }

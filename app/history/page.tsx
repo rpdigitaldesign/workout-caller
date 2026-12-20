@@ -10,6 +10,8 @@ import { useAuthUser } from '@/hooks/useAuthUser';
 import { createSupabaseBrowserClient } from '@/lib/database/supabaseClient';
 import { listRecentSessions } from '@/lib/database/sessions';
 import { scheduleWorkoutOnDates } from '@/lib/database/scheduled';
+import { TypeBadge } from '@/components/ui/TypeBadge';
+import { canAiModify, TYPE_STYLE, workoutType } from '@/lib/workout/types';
 import { saveDraft } from '@/lib/workout/draftStore';
 import type { WorkoutSession } from '@/lib/workout/schema';
 import { formatDuration } from '@/lib/workout/duration';
@@ -43,10 +45,11 @@ function SessionCard({ session }: { session: WorkoutSession }) {
   };
 
   return (
-    <Card>
+    <Card className={TYPE_STYLE[workoutType(session.workoutSnapshot)].stripe}>
       <div className="flex items-start justify-between">
         <div>
           <h3 className="font-semibold">{session.title}</h3>
+          <TypeBadge type={workoutType(session.workoutSnapshot)} />
           <p className="text-sm text-text-muted">
             {started.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })} ·{' '}
             {started.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
@@ -72,7 +75,7 @@ function SessionCard({ session }: { session: WorkoutSession }) {
         <Button size="md" variant="secondary" onClick={() => setScheduling(true)}>
           Schedule Again
         </Button>
-        {session.workoutSnapshot.blocks.length === 1 && (
+        {canAiModify(session.workoutSnapshot) && (
           <Button size="md" variant="secondary" onClick={handleModify}>
             Create Modified Version
           </Button>
