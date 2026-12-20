@@ -1,5 +1,5 @@
 import { get, set, del } from 'idb-keyval';
-import type { SetResult, Workout } from '@/lib/workout/schema';
+import type { PerformedLeg, SetResult, Workout } from '@/lib/workout/schema';
 import type { RemainingAdjustment } from '@/lib/workout/adjust';
 import { migrateWorkout } from '@/lib/workout/migrate';
 
@@ -27,6 +27,9 @@ export interface ActiveWorkoutRecovery {
   setResults?: SetResult[];
   /** Changes made mid-workout to the rounds still to come (absent in records saved before this existed). */
   adjustments?: RemainingAdjustment[];
+  /** Cardio only: what had been done when saved. */
+  performed?: PerformedLeg[];
+  legElapsedMs?: number;
   savedAt: string;
 }
 

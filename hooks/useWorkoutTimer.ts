@@ -10,7 +10,7 @@ const TICK_INTERVAL_MS = 250;
 export interface UseWorkoutTimerResult {
   snapshot: TimerSnapshot;
   start: () => void;
-  restoreFromRecovery: (params: { segmentIndex: number; remainingMs: number | null; elapsedTotalMsAtSave: number }) => void;
+  restoreFromRecovery: (params: Parameters<WorkoutEngine['restoreFromRecovery']>[0]) => void;
   pause: () => void;
   resume: () => void;
   skipForward: () => void;

@@ -57,6 +57,7 @@ export function duplicateBlock(block: WorkoutBlock): WorkoutBlock {
 export function describeStructure(workout: Workout): string {
   if (workout.blocks.length === 1) {
     const rounds = workout.blocks[0]!.rounds;
+    if (workout.type === 'cardio' && rounds === 1 && workout.blocks[0]!.steps.length === 1) return 'Steady';
     return `${rounds} round${rounds === 1 ? '' : 's'}`;
   }
   return `${workout.blocks.length} blocks`;

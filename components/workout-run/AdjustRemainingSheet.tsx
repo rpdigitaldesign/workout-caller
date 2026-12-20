@@ -13,25 +13,26 @@ export interface AdjustValues {
 }
 
 /** The small "change the rest of this exercise" link shown under the weight logger. */
-export function AdjustLink({ remaining, onOpen }: { remaining: number; onOpen: () => void }) {
+export function AdjustLink({ remaining, onOpen, label }: { remaining: number; onOpen: () => void; label?: string }) {
   return (
     <button
       type="button"
       onClick={onOpen}
       className="focus-ring min-h-11 px-3 text-sm text-text-muted underline short:min-h-9"
     >
-      Change next {remaining === 1 ? 'round' : `${remaining} rounds`}
+      {label ?? `Change next ${remaining === 1 ? 'round' : `${remaining} rounds`}`}
     </button>
   );
 }
 
-function Stepper({
+export function Stepper({
   label,
   unit,
   value,
   step,
   onChange,
   decimal,
+  roundTo = 0.5,
 }: {
   label: string;
   unit: string;
@@ -39,11 +40,13 @@ function Stepper({
   step: number;
   onChange: (next: string) => void;
   decimal?: boolean;
+  /** What a result of the + and - buttons is rounded to. */
+  roundTo?: number;
 }) {
   const bump = (delta: number) => {
     const current = Number(value.replace(',', '.'));
     const next = Math.max(0, (Number.isFinite(current) ? current : 0) + delta);
-    onChange(String(Math.round(next * 2) / 2));
+    onChange(String(Math.round(Math.round(next / roundTo) * roundTo * 100) / 100));
   };
   return (
     <div>

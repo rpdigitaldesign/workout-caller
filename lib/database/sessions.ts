@@ -1,9 +1,18 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { WorkoutSchema, type Workout, type WorkoutSession } from '@/lib/workout/schema';
+import { PerformedLegSchema, WorkoutSchema, type PerformedLeg, type Workout, type WorkoutSession } from '@/lib/workout/schema';
 import { parseSetResults } from '@/lib/workout/setResults';
 import type { SetResult } from '@/lib/workout/schema';
 import { migrateWorkout } from '@/lib/workout/migrate';
 import type { WorkoutSessionRow } from './rows';
+
+/** Reads stored `performed` leniently: bad entries are dropped so one can never break a history page. */
+function parsePerformed(value: unknown): PerformedLeg[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    const parsed = PerformedLegSchema.safeParse(item);
+    return parsed.success ? [parsed.data] : [];
+  });
+}
 
 function toDomain(row: WorkoutSessionRow): WorkoutSession {
   return {
@@ -22,6 +31,7 @@ function toDomain(row: WorkoutSessionRow): WorkoutSession {
     stoppedAtStepId: row.stopped_at_step_id,
     notes: row.notes,
     setResults: parseSetResults(row.set_results),
+    performed: parsePerformed(row.performed),
     createdAt: row.created_at,
   };
 }
@@ -42,6 +52,8 @@ export interface CreateSessionInput {
   notes?: string | null;
   /** Weights recorded per set; omitted/empty when none were logged. */
   setResults?: SetResult[];
+  /** Cardio only: what was actually done. */
+  performed?: PerformedLeg[];
 }
 
 export async function createSession(client: SupabaseClient, input: CreateSessionInput): Promise<WorkoutSession> {
@@ -64,6 +76,7 @@ export async function createSession(client: SupabaseClient, input: CreateSession
       // Only send the column when there is something to store, so a session without weights
       // saves exactly as it did before weights existed.
       ...(input.setResults && input.setResults.length > 0 ? { set_results: input.setResults } : {}),
+      ...(input.performed && input.performed.length > 0 ? { performed: input.performed } : {}),
     })
     .select()
     .single();

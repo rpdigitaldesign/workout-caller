@@ -1,5 +1,6 @@
 import type { TimerSnapshot } from '@/lib/workout/engine';
 import { formatDuration } from '@/lib/workout/duration';
+import { formatMiles, performedMiles } from '@/lib/workout/cardio';
 import { Button } from '@/components/ui/Button';
 
 /**
@@ -20,6 +21,7 @@ export function CompletionScreen({
   onRepeat: () => void;
 }) {
   const isPartial = snapshot.completionReason === 'early';
+  const distance = performedMiles(snapshot.performed ?? []);
 
   return (
     <div className="flex h-safe-dvh flex-col items-center overflow-hidden bg-bg px-6 py-8 text-center short:py-3">
@@ -31,6 +33,12 @@ export function CompletionScreen({
         <p className="text-[min(15vw,10dvh,80px)] font-black tabular-nums">
           {formatDuration(Math.round(snapshot.elapsedTotalMs / 1000))}
         </p>
+        {distance.miles > 0 && (
+          <p className="text-3xl font-bold tabular-nums short:text-xl">
+            {formatMiles(distance.miles)}
+            {distance.partial ? '+' : ''}
+          </p>
+        )}
         <p className="text-lg text-text-muted short:text-sm">
           {snapshot.segmentIndex + 1} of {snapshot.totalSegments} intervals {isPartial ? 'completed' : 'done'}
         </p>

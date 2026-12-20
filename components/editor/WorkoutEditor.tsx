@@ -19,7 +19,20 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { MoreMenu } from '@/components/ui/MoreMenu';
 import { duplicateBlock, newBlock } from '@/lib/workout/blocks';
 import { TYPE_STYLE, workoutType } from '@/lib/workout/types';
-import { LIMITS, type Workout, type WorkoutBlock, type WorkoutStep, type WorkoutType } from '@/lib/workout/schema';
+import { LIMITS, WorkoutTypeSchema, type Workout, type WorkoutBlock, type WorkoutStep, type WorkoutType } from '@/lib/workout/schema';
+import {
+  asCardio,
+  asNonCardio,
+  cardioMain,
+  cardioPart,
+  cardioStyle,
+  formatMiles,
+  hasCardioSettings,
+  isUntouched,
+  totalMiles,
+  type CardioStyle,
+} from '@/lib/workout/cardio';
+import { buildSegments } from '@/lib/workout/engine';
 import { estimateWorkoutDuration, formatDuration } from '@/lib/workout/duration';
 
 export interface WorkoutEditorProps {
@@ -32,8 +45,6 @@ export interface WorkoutEditorProps {
  * number, with 0 preserved exactly as an explicit "no rest" choice. */
 const NEW_BLOCK = 'new';
 const STRETCH_REST_SECONDS = 10;
-/** The types that can be chosen here. Cardio gets its own setup. */
-const EDITABLE_TYPES: WorkoutType[] = ['strength', 'stretch'];
 
 const DEFAULT_REST_SECONDS: Record<StepSection, number> = {
   warmup: 10,
@@ -52,6 +63,11 @@ function newStep(section: StepSection, stretch = false): WorkoutStep {
     notes: null,
     announce: null,
   };
+}
+
+/** Cardio parts run straight into each other: no rests. */
+function blockFor(step: WorkoutStep, cardio: boolean): WorkoutBlock {
+  return cardio ? { ...newBlock(step), restAfterSeconds: null } : newBlock(step);
 }
 
 function move<T>(arr: T[], from: number, to: number): T[] {
@@ -106,6 +122,8 @@ function StepList({
   moveTargets,
   onMoveStep,
   stretch = false,
+  cardio = false,
+  fixed = false,
 }: {
   /** Stable, unique per call site — passed to DndContext so its internal
    * accessibility-description id is deterministic across server and client
@@ -125,6 +143,9 @@ function StepList({
   moveTargets?: Array<{ id: string; label: string }>;
   onMoveStep?: (step: WorkoutStep, targetId: string) => void;
   stretch?: boolean;
+  cardio?: boolean;
+  /** A single part that can't be added to, copied or removed (steady-state cardio). */
+  fixed?: boolean;
 }) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -167,15 +188,17 @@ function StepList({
     <section>
       <div className="mb-2 flex items-center justify-between">
         <h3 className="text-sm font-semibold uppercase tracking-wide text-text-muted">{label}</h3>
-        <Button
-          type="button"
-          size="md"
-          variant="secondary"
-          disabled={steps.length >= LIMITS.MAX_STEPS}
-          onClick={() => onUpdate([...steps, newStep(section, stretch)])}
-        >
-          + Add
-        </Button>
+        {!fixed && (
+          <Button
+            type="button"
+            size="md"
+            variant="secondary"
+            disabled={steps.length >= LIMITS.MAX_STEPS}
+            onClick={() => onUpdate([...steps, cardio ? cardioPart('', 5 * 60) : newStep(section, stretch)])}
+          >
+            + Add
+          </Button>
+        )}
       </div>
       {steps.length === 0 && <p className="text-sm text-text-muted">{emptyHint}</p>}
       <DndContext
@@ -193,6 +216,8 @@ function StepList({
                 step={step}
                 restUnused={inBlock && index === steps.length - 1}
                 stretch={stretch}
+                cardio={cardio}
+                fixed={fixed}
                 moveTargets={moveTargets}
                 onMove={onMoveStep ? (targetId) => onMoveStep(step, targetId) : undefined}
                 section={section}
@@ -222,13 +247,15 @@ function BlockList({ value, onChange }: WorkoutEditorProps) {
   const labelOf = (block: WorkoutBlock, i: number) => block.name?.trim() || `Block ${i + 1}`;
   const full = blocks.length >= LIMITS.MAX_BLOCKS;
   const stretch = workoutType(value) === 'stretch';
+  const cardio = workoutType(value) === 'cardio';
+  const noun = cardio ? 'part' : 'exercise';
 
   /** Moves an exercise to the end of another block, or into a new block of its own. */
   const moveStep = (fromId: string, step: WorkoutStep, targetId: string) => {
     const without = blocks.map((b) => (b.id === fromId ? { ...b, steps: b.steps.filter((s) => s.id !== step.id) } : b));
     setBlocks(
       targetId === NEW_BLOCK
-        ? [...without, newBlock(step)]
+        ? [...without, blockFor(step, cardio)]
         : without.map((b) => (b.id === targetId ? { ...b, steps: [...b.steps, step] } : b)),
     );
   };
@@ -239,7 +266,13 @@ function BlockList({ value, onChange }: WorkoutEditorProps) {
     <div className="flex flex-col gap-4">
       {blocks.map((block, index) => {
         const next = blocks[index + 1];
-        const restAfterLabel = next ? `Rest before ${labelOf(next, index + 1)}` : value.cooldown.length > 0 ? 'Rest before cool-down' : null;
+        const restAfterLabel = cardio
+          ? null
+          : next
+            ? `Rest before ${labelOf(next, index + 1)}`
+            : value.cooldown.length > 0
+              ? 'Rest before cool-down'
+              : null;
         const targets = [
           ...blocks.flatMap((b, i) => (b.id === block.id ? [] : [{ id: b.id, label: labelOf(b, i) }])),
           ...(full || block.steps.length < 2 ? [] : [{ id: NEW_BLOCK, label: 'A new block' }]),
@@ -290,25 +323,30 @@ function BlockList({ value, onChange }: WorkoutEditorProps) {
                   className="focus-ring w-full rounded-lg border border-border bg-bg px-3 py-2.5"
                 />
               </div>
-              <RestSecondsField
-                label="Round rest (sec)"
-                hint="Between every round."
-                value={block.roundRestSeconds}
-                onChange={(roundRestSeconds) => update(block.id, { roundRestSeconds })}
-              />
+              {cardio ? (
+                <div className="flex-1" />
+              ) : (
+                <RestSecondsField
+                  label="Round rest (sec)"
+                  hint="Between every round."
+                  value={block.roundRestSeconds}
+                  onChange={(roundRestSeconds) => update(block.id, { roundRestSeconds })}
+                />
+              )}
             </div>
 
             <StepList
               listId={`block-${index}`}
               section="main"
-              label="Exercises"
+              label={cardio ? 'Parts' : 'Exercises'}
               steps={block.steps}
               onUpdate={(steps) => update(block.id, { steps })}
-              emptyHint="Add an exercise, or delete this block, before saving."
+              emptyHint={`Add ${cardio ? 'a part' : 'an exercise'}, or delete this block, before saving.`}
               inBlock
               moveTargets={targets}
               onMoveStep={(step, targetId) => moveStep(block.id, step, targetId)}
               stretch={stretch}
+              cardio={cardio}
             />
 
             {restAfterLabel && (
@@ -325,14 +363,14 @@ function BlockList({ value, onChange }: WorkoutEditorProps) {
         );
       })}
 
-      <Button type="button" variant="secondary" size="md" disabled={full} onClick={() => setBlocks([...blocks, newBlock(newStep('main', stretch))])}>
+      <Button type="button" variant="secondary" size="md" disabled={full} onClick={() => setBlocks([...blocks, blockFor(cardio ? cardioPart('', 60) : newStep('main', stretch), cardio)])}>
         + Add block
       </Button>
 
       <ConfirmDialog
         open={toDelete !== undefined}
         title="Delete this block?"
-        description={toDelete ? `Its ${toDelete.steps.length} exercise${toDelete.steps.length === 1 ? '' : 's'} will be removed too.` : ''}
+        description={toDelete ? `Its ${toDelete.steps.length} ${noun}${toDelete.steps.length === 1 ? '' : 's'} will be removed too.` : ''}
         confirmLabel="Delete block"
         danger
         initialFocus="cancel"
@@ -346,6 +384,44 @@ function BlockList({ value, onChange }: WorkoutEditorProps) {
   );
 }
 
+/** A row of pill-shaped radio buttons; the chosen one takes its colour. */
+function Choice<T extends string>({
+  legend,
+  name,
+  value,
+  options,
+  onChange,
+}: {
+  legend: string;
+  name: string;
+  value: T;
+  options: Array<{ value: T; label: string; dot?: string; selectedText: string }>;
+  onChange: (next: T) => void;
+}) {
+  return (
+    <fieldset>
+      <legend className="mb-1 block text-sm font-semibold uppercase tracking-wide text-text-muted">{legend}</legend>
+      <div className="flex gap-2">
+        {options.map((option) => {
+          const selected = value === option.value;
+          return (
+            <label
+              key={option.value}
+              className={`flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border px-2 text-sm font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent ${
+                selected ? 'border-current bg-surface-raised ' + option.selectedText : 'border-border text-text-muted'
+              }`}
+            >
+              <input type="radio" name={name} className="sr-only" checked={selected} onChange={() => onChange(option.value)} />
+              {option.dot && <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${option.dot}`} />}
+              {option.label}
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
 /**
  * The single workout editor shared by manual creation (app/create) and
  * AI-output review (app/review/[draftId]) — this is what keeps "the app
@@ -354,6 +430,59 @@ function BlockList({ value, onChange }: WorkoutEditorProps) {
  */
 export function WorkoutEditor({ value, onChange }: WorkoutEditorProps) {
   const estimate = estimateWorkoutDuration(value);
+  const type = workoutType(value);
+  const cardio = type === 'cardio';
+  const stretch = type === 'stretch';
+  const style = cardioStyle(value);
+  const distance = cardio ? totalMiles(buildSegments(value)) : null;
+  /** A change that would throw something away waits here for a yes. */
+  const [pending, setPending] = useState<{ title: string; description: string; next: Workout } | null>(null);
+
+  const changeType = (next: WorkoutType) => {
+    if (next === type) return;
+    if (next === 'cardio') {
+      const converted = asCardio(value);
+      if (isUntouched(value)) onChange(converted);
+      else
+        setPending({
+          title: 'Switch to cardio?',
+          description: 'The exercises will be replaced with a treadmill setup: warm-up, steady part and cool-down.',
+          next: converted,
+        });
+    } else if (cardio) {
+      const converted = asNonCardio(value, next);
+      if (!hasCardioSettings(value)) onChange(converted);
+      else
+        setPending({
+          title: `Switch to ${TYPE_STYLE[next].label.toLowerCase()}?`,
+          description: 'Speeds, inclines and distances will be removed. Each part becomes a timed exercise.',
+          next: converted,
+        });
+    } else {
+      onChange({ ...value, type: next });
+    }
+  };
+
+  const changeStyle = (next: CardioStyle) => {
+    if (next === style) return;
+    const first = value.blocks[0]!.steps[0]!;
+    if (next === 'steady') {
+      setPending({
+        title: 'Switch to steady state?',
+        description: `Only the first part (${first.name || 'unnamed'}) is kept, done once.`,
+        next: { ...value, blocks: [{ ...value.blocks[0]!, rounds: 1, roundRestSeconds: null, steps: [first] }] },
+      });
+      return;
+    }
+    const converted = { ...value, blocks: cardioMain('interval') };
+    if (first.speedMph === undefined && first.inclinePct === undefined && first.distanceMiles === undefined) onChange(converted);
+    else
+      setPending({
+        title: 'Switch to intervals?',
+        description: 'The steady part is replaced with Run and Walk parts.',
+        next: converted,
+      });
+  };
 
   return (
     <div className="flex flex-col gap-6">
@@ -362,6 +491,7 @@ export function WorkoutEditor({ value, onChange }: WorkoutEditorProps) {
         <span className="font-semibold">
           {formatDuration(estimate.totalSeconds)}
           {estimate.hasManualSteps ? '+' : ''}
+          {distance && distance.miles > 0 ? ` · ${formatMiles(distance.miles)}${distance.partial ? '+' : ''}` : ''}
         </span>
       </div>
 
@@ -376,26 +506,31 @@ export function WorkoutEditor({ value, onChange }: WorkoutEditorProps) {
         />
       </div>
 
-      <fieldset>
-        <legend className="mb-1 block text-sm font-semibold uppercase tracking-wide text-text-muted">Type</legend>
-        <div className="flex gap-2">
-          {EDITABLE_TYPES.map((type) => {
-            const selected = workoutType(value) === type;
-            return (
-              <label
-                key={type}
-                className={`flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent ${
-                  selected ? 'border-current bg-surface-raised ' + TYPE_STYLE[type].text : 'border-border text-text-muted'
-                }`}
-              >
-                <input type="radio" name="workout-type" className="sr-only" checked={selected} onChange={() => onChange({ ...value, type })} />
-                <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${TYPE_STYLE[type].dot}`} />
-                {TYPE_STYLE[type].label}
-              </label>
-            );
-          })}
-        </div>
-      </fieldset>
+      <Choice
+        legend="Type"
+        name="workout-type"
+        value={type}
+        onChange={changeType}
+        options={WorkoutTypeSchema.options.map((option) => ({
+          value: option,
+          label: TYPE_STYLE[option].label,
+          dot: TYPE_STYLE[option].dot,
+          selectedText: TYPE_STYLE[option].text,
+        }))}
+      />
+
+      {cardio && (
+        <Choice
+          legend="Style"
+          name="cardio-style"
+          value={style}
+          onChange={changeStyle}
+          options={[
+            { value: 'steady', label: 'Steady state', selectedText: 'text-cardio' },
+            { value: 'interval', label: 'Intervals', selectedText: 'text-cardio' },
+          ]}
+        />
+      )}
 
       <StepList
         listId="warmup"
@@ -403,11 +538,25 @@ export function WorkoutEditor({ value, onChange }: WorkoutEditorProps) {
         label="Warmup"
         steps={value.warmup}
         onUpdate={(next) => onChange({ ...value, warmup: next })}
-        stretch={workoutType(value) === 'stretch'}
+        stretch={stretch}
+        cardio={cardio}
         emptyHint="No warmup steps."
       />
 
-      <BlockList value={value} onChange={onChange} />
+      {cardio && style === 'steady' ? (
+        <StepList
+          listId="steady"
+          section="main"
+          label="Steady state"
+          steps={value.blocks[0]!.steps}
+          onUpdate={(steps) => onChange({ ...value, blocks: [{ ...value.blocks[0]!, steps }] })}
+          emptyHint=""
+          cardio
+          fixed
+        />
+      ) : (
+        <BlockList value={value} onChange={onChange} />
+      )}
 
       <StepList
         listId="cooldown"
@@ -415,8 +564,22 @@ export function WorkoutEditor({ value, onChange }: WorkoutEditorProps) {
         label="Cooldown"
         steps={value.cooldown}
         onUpdate={(next) => onChange({ ...value, cooldown: next })}
-        stretch={workoutType(value) === 'stretch'}
+        stretch={stretch}
+        cardio={cardio}
         emptyHint="No cooldown steps."
+      />
+
+      <ConfirmDialog
+        open={pending !== null}
+        title={pending?.title ?? ''}
+        description={pending?.description ?? ''}
+        confirmLabel="Switch"
+        initialFocus="cancel"
+        onCancel={() => setPending(null)}
+        onConfirm={() => {
+          if (pending) onChange(pending.next);
+          setPending(null);
+        }}
       />
 
       <div>

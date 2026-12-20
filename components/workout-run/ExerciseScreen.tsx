@@ -1,5 +1,6 @@
 import type { TimerSnapshot } from '@/lib/workout/engine';
 import { formatDuration } from '@/lib/workout/duration';
+import { formatIncline, formatMiles, formatPace, formatSpeed, isCardioPart } from '@/lib/workout/cardio';
 import { describeNextUp } from '@/lib/workout/nextUp';
 import { formatWeight } from '@/lib/workout/setResults';
 import { ProgressBar } from './ProgressBar';
@@ -31,7 +32,7 @@ export function ExerciseScreen({
   /** Shown only for a set that has no rest after it (so it can't be logged on the rest screen). */
   weight?: (WeightLoggerProps & { setId: string }) | null;
   /** Offered next to the weight logger when more rounds of this exercise remain. */
-  adjust?: { remaining: number; onOpen: () => void } | null;
+  adjust?: { remaining: number; onOpen: () => void; label?: string } | null;
 }) {
   const segment = snapshot.currentSegment!;
   const nextUp = describeNextUp(snapshot);
@@ -85,6 +86,23 @@ export function ExerciseScreen({
             <span className="text-2xl font-bold uppercase tracking-wide text-text-muted short:text-lg">lb</span>
           </p>
         )}
+        {segment.speedMph != null && (
+          <p aria-label={`Speed ${formatSpeed(segment.speedMph)}`} className="flex items-baseline gap-2 leading-none">
+            <span className="text-[min(18vw,12dvh,120px)] font-black tabular-nums short:text-4xl">{segment.speedMph.toFixed(1)}</span>
+            <span className="text-2xl font-bold uppercase tracking-wide text-text-muted short:text-lg">mph</span>
+          </p>
+        )}
+        {isCardioPart(segment) && (
+          <p className="text-2xl font-semibold short:text-base">
+            {[
+              segment.inclinePct != null ? formatIncline(segment.inclinePct) : '',
+              segment.speedMph != null ? formatPace(segment.speedMph) : '',
+              segment.distanceMiles != null ? formatMiles(segment.distanceMiles) : '',
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+        )}
         {nextUp && (
           <p className="line-clamp-2 text-xl text-text-muted short:line-clamp-1 short:text-base">
             Next: <span className="font-semibold text-text">{nextUp}</span>
@@ -100,7 +118,7 @@ export function ExerciseScreen({
         )}
         {adjust && (
           <div className="mb-3 flex justify-center short:mb-1">
-            <AdjustLink remaining={adjust.remaining} onOpen={adjust.onOpen} />
+            <AdjustLink remaining={adjust.remaining} onOpen={adjust.onOpen} label={adjust.label} />
           </div>
         )}
         <ProgressBar fraction={fraction} />
