@@ -20,6 +20,8 @@ import { PauseOverlay } from './PauseOverlay';
 import { CompletionScreen } from './CompletionScreen';
 import { EndWorkoutDialog } from './EndWorkoutDialog';
 import { Button } from '@/components/ui/Button';
+import { TypeBadge } from '@/components/ui/TypeBadge';
+import { workoutType } from '@/lib/workout/types';
 import { BackButton } from '@/components/ui/BackButton';
 import { AdjustRemainingSheet, type AdjustValues } from './AdjustRemainingSheet';
 import { applyAdjustments, countRemaining, type RemainingAdjustment } from '@/lib/workout/adjust';
@@ -64,12 +66,15 @@ export function ActiveRun({ runId, workout, templateId, scheduledWorkoutId, isRe
 
   // Which set is the weight for? The set just finished while resting; or, for a set with no
   // rest after it (e.g. the last exercise), the set in progress.
+  // For a both-sides exercise the set is logged once, after the right side.
   const weightSegment: Segment | null =
     snapshot.state === 'rest' || snapshot.state === 'roundRest'
-      ? snapshot.previousSegment?.kind === 'exercise'
+      ? snapshot.previousSegment?.kind === 'exercise' && !snapshot.currentSegment?.isSwitch
         ? snapshot.previousSegment
         : null
-      : snapshot.state === 'exercise' && (snapshot.nextSegment === null || snapshot.nextSegment.kind === 'exercise')
+      : snapshot.state === 'exercise' &&
+          snapshot.currentSegment?.side !== 'left' &&
+          (snapshot.nextSegment === null || snapshot.nextSegment.kind === 'exercise')
         ? snapshot.currentSegment
         : null;
   const weightProps = (() => {
@@ -233,6 +238,9 @@ export function ActiveRun({ runId, workout, templateId, scheduledWorkoutId, isRe
           <BackButton onClick={handleBack} label="Back, without starting" />
         </div>
         <h1 className="line-clamp-2 shrink-0 text-3xl font-bold short:text-xl">{workout.title}</h1>
+        <div className="shrink-0">
+          <TypeBadge type={workoutType(workout)} />
+        </div>
 
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-hidden short:gap-1.5">
           <p className="text-text-muted short:text-sm">

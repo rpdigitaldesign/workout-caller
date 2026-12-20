@@ -18,7 +18,8 @@ import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { MoreMenu } from '@/components/ui/MoreMenu';
 import { duplicateBlock, newBlock } from '@/lib/workout/blocks';
-import { LIMITS, type Workout, type WorkoutBlock, type WorkoutStep } from '@/lib/workout/schema';
+import { TYPE_STYLE, workoutType } from '@/lib/workout/types';
+import { LIMITS, type Workout, type WorkoutBlock, type WorkoutStep, type WorkoutType } from '@/lib/workout/schema';
 import { estimateWorkoutDuration, formatDuration } from '@/lib/workout/duration';
 
 export interface WorkoutEditorProps {
@@ -30,6 +31,9 @@ export interface WorkoutEditorProps {
  * at step-creation time — the stored value afterward is a plain nullable
  * number, with 0 preserved exactly as an explicit "no rest" choice. */
 const NEW_BLOCK = 'new';
+const STRETCH_REST_SECONDS = 10;
+/** The types that can be chosen here. Cardio gets its own setup. */
+const EDITABLE_TYPES: WorkoutType[] = ['strength', 'stretch'];
 
 const DEFAULT_REST_SECONDS: Record<StepSection, number> = {
   warmup: 10,
@@ -37,13 +41,13 @@ const DEFAULT_REST_SECONDS: Record<StepSection, number> = {
   cooldown: 10,
 };
 
-function newStep(section: StepSection): WorkoutStep {
+function newStep(section: StepSection, stretch = false): WorkoutStep {
   return {
     id: uuid(),
     name: '',
     durationSeconds: 30,
     reps: null,
-    restAfterSeconds: DEFAULT_REST_SECONDS[section],
+    restAfterSeconds: stretch ? STRETCH_REST_SECONDS : DEFAULT_REST_SECONDS[section],
     weightLb: null,
     notes: null,
     announce: null,
@@ -101,6 +105,7 @@ function StepList({
   inBlock = false,
   moveTargets,
   onMoveStep,
+  stretch = false,
 }: {
   /** Stable, unique per call site — passed to DndContext so its internal
    * accessibility-description id is deterministic across server and client
@@ -119,6 +124,7 @@ function StepList({
   inBlock?: boolean;
   moveTargets?: Array<{ id: string; label: string }>;
   onMoveStep?: (step: WorkoutStep, targetId: string) => void;
+  stretch?: boolean;
 }) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -166,7 +172,7 @@ function StepList({
           size="md"
           variant="secondary"
           disabled={steps.length >= LIMITS.MAX_STEPS}
-          onClick={() => onUpdate([...steps, newStep(section)])}
+          onClick={() => onUpdate([...steps, newStep(section, stretch)])}
         >
           + Add
         </Button>
@@ -186,6 +192,7 @@ function StepList({
                 key={step.id}
                 step={step}
                 restUnused={inBlock && index === steps.length - 1}
+                stretch={stretch}
                 moveTargets={moveTargets}
                 onMove={onMoveStep ? (targetId) => onMoveStep(step, targetId) : undefined}
                 section={section}
@@ -214,6 +221,7 @@ function BlockList({ value, onChange }: WorkoutEditorProps) {
   const update = (id: string, patch: Partial<WorkoutBlock>) => setBlocks(blocks.map((b) => (b.id === id ? { ...b, ...patch } : b)));
   const labelOf = (block: WorkoutBlock, i: number) => block.name?.trim() || `Block ${i + 1}`;
   const full = blocks.length >= LIMITS.MAX_BLOCKS;
+  const stretch = workoutType(value) === 'stretch';
 
   /** Moves an exercise to the end of another block, or into a new block of its own. */
   const moveStep = (fromId: string, step: WorkoutStep, targetId: string) => {
@@ -300,6 +308,7 @@ function BlockList({ value, onChange }: WorkoutEditorProps) {
               inBlock
               moveTargets={targets}
               onMoveStep={(step, targetId) => moveStep(block.id, step, targetId)}
+              stretch={stretch}
             />
 
             {restAfterLabel && (
@@ -316,7 +325,7 @@ function BlockList({ value, onChange }: WorkoutEditorProps) {
         );
       })}
 
-      <Button type="button" variant="secondary" size="md" disabled={full} onClick={() => setBlocks([...blocks, newBlock(newStep('main'))])}>
+      <Button type="button" variant="secondary" size="md" disabled={full} onClick={() => setBlocks([...blocks, newBlock(newStep('main', stretch))])}>
         + Add block
       </Button>
 
@@ -367,12 +376,34 @@ export function WorkoutEditor({ value, onChange }: WorkoutEditorProps) {
         />
       </div>
 
+      <fieldset>
+        <legend className="mb-1 block text-sm font-semibold uppercase tracking-wide text-text-muted">Type</legend>
+        <div className="flex gap-2">
+          {EDITABLE_TYPES.map((type) => {
+            const selected = workoutType(value) === type;
+            return (
+              <label
+                key={type}
+                className={`flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 text-sm font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent ${
+                  selected ? 'border-current bg-surface-raised ' + TYPE_STYLE[type].text : 'border-border text-text-muted'
+                }`}
+              >
+                <input type="radio" name="workout-type" className="sr-only" checked={selected} onChange={() => onChange({ ...value, type })} />
+                <span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full ${TYPE_STYLE[type].dot}`} />
+                {TYPE_STYLE[type].label}
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
+
       <StepList
         listId="warmup"
         section="warmup"
         label="Warmup"
         steps={value.warmup}
         onUpdate={(next) => onChange({ ...value, warmup: next })}
+        stretch={workoutType(value) === 'stretch'}
         emptyHint="No warmup steps."
       />
 
@@ -384,6 +415,7 @@ export function WorkoutEditor({ value, onChange }: WorkoutEditorProps) {
         label="Cooldown"
         steps={value.cooldown}
         onUpdate={(next) => onChange({ ...value, cooldown: next })}
+        stretch={workoutType(value) === 'stretch'}
         emptyHint="No cooldown steps."
       />
 

@@ -121,14 +121,18 @@ export function resolveSetResults(segments: Segment[], logged: SetResult[], comp
   const out: SetResult[] = [];
   for (const segment of segments.slice(0, Math.max(0, completedCount))) {
     const key = segmentSetKey(segment);
-    if (key === null) continue;
+    // Left and right are one set: record it once.
+    if (key === null || used.has(key)) continue;
     const entry = loggedByKey.get(key);
     if (entry) {
       out.push(entry);
       used.add(key);
     } else if (segment.weightLb !== null) {
       const planned = toSetResult(segment, segment.weightLb);
-      if (planned) out.push(planned);
+      if (planned) {
+        out.push(planned);
+        used.add(key);
+      }
     }
   }
   for (const r of logged) if (!used.has(setKey(r))) out.push(r);

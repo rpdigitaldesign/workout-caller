@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { WorkoutStep } from '@/lib/workout/schema';
-import { LIMITS, MAX_SET_WEIGHT_LB } from '@/lib/workout/schema';
+import { DEFAULT_SWITCH_SECONDS, LIMITS, MAX_SET_WEIGHT_LB, MAX_SWITCH_SECONDS } from '@/lib/workout/schema';
 import { clampWeight } from '@/lib/workout/setResults';
 import { defaultTimeUnit, secondsToUnitValue, unitValueToSeconds, type AmountUnit } from '@/lib/workout/stepAmount';
 
@@ -27,9 +27,11 @@ export interface StepRowProps {
   /** Where this exercise can be moved to; omitted when there is only one block. */
   moveTargets?: Array<{ id: string; label: string }>;
   onMove?: (targetId: string) => void;
+  /** In a stretch workout: offer hold time and notes, and leave out reps and weight. */
+  stretch?: boolean;
 }
 
-export function StepRow({ step, section, onChange, onDelete, onDuplicate, restUnused, moveTargets, onMove }: StepRowProps) {
+export function StepRow({ step, section, onChange, onDelete, onDuplicate, restUnused, moveTargets, onMove, stretch }: StepRowProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: step.id });
   const amountInputRef = useRef<HTMLInputElement>(null);
 
@@ -51,6 +53,11 @@ export function StepRow({ step, section, onChange, onDelete, onDuplicate, restUn
   const unit: AmountUnit = step.reps !== null ? 'reps' : step.durationSeconds !== null && chosenUnit === 'reps' ? 'seconds' : chosenUnit;
   const amountValue =
     unit === 'reps' ? step.reps : step.durationSeconds === null ? null : secondsToUnitValue(step.durationSeconds, unit);
+
+  // A stretch row is only simplified when there is nothing it would hide (e.g. reps or a weight
+  // left over from when the workout was a strength one).
+  const simple = Boolean(stretch) && step.reps === null && step.weightLb === null;
+  const timed = step.reps === null && step.durationSeconds !== null;
 
   const handleUnitChange = (nextUnit: AmountUnit) => {
     if (nextUnit === unit) return;
@@ -152,7 +159,7 @@ export function StepRow({ step, section, onChange, onDelete, onDuplicate, restUn
             onChange={(e) => handleUnitChange(e.target.value as AmountUnit)}
             className="focus-ring rounded-lg border border-border bg-bg px-2 py-1.5 text-sm"
           >
-            <option value="reps">reps</option>
+            {!simple && <option value="reps">reps</option>}
             <option value="seconds">sec</option>
             <option value="minutes">min</option>
           </select>
@@ -175,7 +182,7 @@ export function StepRow({ step, section, onChange, onDelete, onDuplicate, restUn
           <span>sec</span>
         </div>
 
-        <div className="flex items-center gap-1 text-xs text-text-muted">
+        <div className={`flex items-center gap-1 text-xs text-text-muted ${simple ? 'hidden' : ''}`}>
           <span>Weight</span>
           <input
             aria-label="Planned weight in pounds"
@@ -191,6 +198,40 @@ export function StepRow({ step, section, onChange, onDelete, onDuplicate, restUn
           />
           <span>lb</span>
         </div>
+
+        <label className="flex min-h-9 items-center gap-1.5 text-xs text-text-muted">
+          <input
+            type="checkbox"
+            checked={step.eachSide ?? false}
+            onChange={(e) =>
+              onChange(
+                e.target.checked
+                  ? { ...step, eachSide: true, switchSeconds: step.switchSeconds ?? DEFAULT_SWITCH_SECONDS }
+                  : { ...step, eachSide: false },
+              )
+            }
+            className="h-4 w-4 accent-accent"
+          />
+          {timed ? 'Left & right' : 'Each side'}
+        </label>
+
+        {step.eachSide && timed && (
+          <div className="flex items-center gap-1 text-xs text-text-muted">
+            <span>Switch</span>
+            <input
+              aria-label="Seconds to switch sides"
+              type="number"
+              min={0}
+              max={MAX_SWITCH_SECONDS}
+              value={step.switchSeconds ?? DEFAULT_SWITCH_SECONDS}
+              onChange={(e) =>
+                onChange({ ...step, switchSeconds: Math.min(MAX_SWITCH_SECONDS, Math.max(0, Math.floor(Number(e.target.value)) || 0)) })
+              }
+              className="focus-ring w-16 rounded-lg border border-border bg-bg px-2 py-1.5 text-sm"
+            />
+            <span>sec</span>
+          </div>
+        )}
 
         {moveTargets && moveTargets.length > 0 && onMove && (
           <select
@@ -208,6 +249,17 @@ export function StepRow({ step, section, onChange, onDelete, onDuplicate, restUn
           </select>
         )}
       </div>
+
+      {stretch && (
+        <input
+          aria-label="Notes for this stretch"
+          value={step.notes ?? ''}
+          maxLength={LIMITS.NOTES_MAX}
+          onChange={(e) => onChange({ ...step, notes: e.target.value === '' ? null : e.target.value })}
+          placeholder="Notes (optional)"
+          className="focus-ring w-full rounded-lg border border-border bg-bg px-3 py-1.5 text-xs"
+        />
+      )}
     </div>
   );
 }

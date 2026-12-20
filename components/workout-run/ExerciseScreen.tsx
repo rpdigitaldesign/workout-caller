@@ -57,13 +57,22 @@ export function ExerciseScreen({
         <h1 className="mt-2 line-clamp-2 text-4xl font-extrabold uppercase tracking-tight sm:text-5xl short:text-2xl">
           {segment.name}
         </h1>
+        {(segment.side === 'left' || segment.side === 'right') && (
+          <p className="text-2xl font-bold uppercase tracking-widest text-accent short:text-base">{segment.side} side</p>
+        )}
+        {segment.side === 'each' && segment.reps === null && (
+          <p className="text-2xl font-bold uppercase tracking-widest text-accent short:text-base">Each side</p>
+        )}
+        {segment.notes && <p className="line-clamp-2 text-base text-text-muted short:hidden">{segment.notes}</p>}
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 overflow-hidden short:gap-2">
         {segment.reps !== null ? (
           <p aria-live="off" className="flex items-baseline gap-2 leading-none">
             <span className="text-[min(28vw,22dvh,200px)] font-black tabular-nums">{segment.reps}</span>
-            <span className="text-2xl font-bold uppercase tracking-wide text-text-muted short:text-lg">reps</span>
+            <span className="text-2xl font-bold uppercase tracking-wide text-text-muted short:text-lg">
+              reps{segment.side === 'each' ? ' each side' : ''}
+            </span>
           </p>
         ) : (
           <p aria-live="off" className="text-[min(28vw,22dvh,200px)] font-black leading-none tabular-nums">

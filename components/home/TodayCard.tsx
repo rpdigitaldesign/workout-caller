@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/Button';
 import { useAuthUser } from '@/hooks/useAuthUser';
 import { createSupabaseBrowserClient } from '@/lib/database/supabaseClient';
 import { listScheduledWorkoutsOnDate } from '@/lib/database/scheduled';
+import { TypeBadge } from '@/components/ui/TypeBadge';
+import { workoutType } from '@/lib/workout/types';
 import { saveDraft } from '@/lib/workout/draftStore';
 import { localDateStr } from '@/lib/calendar/today';
 import { formatDuration, estimateWorkoutDuration } from '@/lib/workout/duration';
@@ -50,6 +52,7 @@ export function TodayCard() {
               <div className="min-w-0">
                 <p className="truncate text-lg font-semibold">{item.title}</p>
                 <p className="text-sm text-text-muted">
+                  <TypeBadge type={workoutType(item.workoutSnapshot)} />{' '}
                   {item.scheduledTime ? `${item.scheduledTime.slice(0, 5)} · ` : ''}
                   {formatDuration(estimate.totalSeconds)}
                   {estimate.hasManualSteps ? '+' : ''}

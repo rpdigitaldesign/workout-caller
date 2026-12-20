@@ -5,6 +5,8 @@ import { defaultTimeUnit, secondsToUnitValue } from '@/lib/workout/stepAmount';
 import { BackButton } from '@/components/ui/BackButton';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { TypeBadge } from '@/components/ui/TypeBadge';
+import { workoutType } from '@/lib/workout/types';
 import { Card } from '@/components/ui/Card';
 import { createSupabaseBrowserClient } from '@/lib/database/supabaseClient';
 import { getSession } from '@/lib/database/sessions';
@@ -21,7 +23,8 @@ function describeAmount(step: WorkoutStep): string {
           ? `${secondsToUnitValue(step.durationSeconds, 'minutes')} min`
           : `${step.durationSeconds} sec`
         : '—';
-  return step.weightLb !== null ? `${base} · ${formatWeight(step.weightLb)}` : base;
+  const sides = step.eachSide ? `${base} each side` : base;
+  return step.weightLb !== null ? `${sides} · ${formatWeight(step.weightLb)}` : sides;
 }
 
 function StepLine({ step }: { step: WorkoutStep }) {
@@ -58,6 +61,7 @@ export default function SessionDetailPage() {
         <BackButton onClick={() => router.push('/history')} label="Back to History" />
       </div>
       <h1 className="mb-1 text-2xl font-bold">{session.title}</h1>
+      <TypeBadge type={workoutType(workout)} />
       <p className="mb-6 text-text-muted">
         {new Date(session.startedAt).toLocaleString()} ·{' '}
         {session.actualDurationSeconds !== null ? formatDuration(session.actualDurationSeconds) : '—'} · {session.status}

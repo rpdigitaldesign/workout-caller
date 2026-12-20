@@ -26,6 +26,14 @@ export const LIMITS = {
 /** Largest weight accepted for one set, in pounds (a sanity cap, not a recommendation). */
 export const MAX_SET_WEIGHT_LB = 2000;
 
+/** Pause between the left and right side of a timed exercise when none is chosen. */
+export const DEFAULT_SWITCH_SECONDS = 5;
+export const MAX_SWITCH_SECONDS = 600;
+
+/** What kind of session a workout is. Older workouts have none, which means strength. */
+export const WorkoutTypeSchema = z.enum(['strength', 'stretch', 'cardio']);
+export type WorkoutType = z.infer<typeof WorkoutTypeSchema>;
+
 /**
  * An exercise has exactly one "amount" — reps OR duration, never both
  * (enforced by the refine below; both null remains valid, meaning the
@@ -48,6 +56,10 @@ export const WorkoutStepSchema = z
     weightLb: z.number().positive().max(MAX_SET_WEIGHT_LB).nullable().default(null),
     notes: z.string().trim().max(LIMITS.NOTES_MAX).nullable().default(null),
     announce: z.string().trim().max(LIMITS.STEP_NAME_MAX).nullable().default(null),
+    /** Done on each side. Timed: runs left, a switch pause, then right. Reps: "10 reps each side". */
+    eachSide: z.boolean().optional(),
+    /** The pause between left and right for a timed exercise; 0 = none. Defaults to DEFAULT_SWITCH_SECONDS. */
+    switchSeconds: z.number().int().nonnegative().max(MAX_SWITCH_SECONDS).optional(),
   })
   .refine((step) => !(step.durationSeconds !== null && step.reps !== null), {
     message: 'A step cannot have both a duration and a rep count — choose one.',
@@ -84,6 +96,7 @@ export type WorkoutBlock = z.infer<typeof WorkoutBlockSchema>;
 export const WorkoutSchema = z
   .object({
     title: z.string().trim().min(1).max(LIMITS.TITLE_MAX),
+    type: WorkoutTypeSchema.optional(),
     warmup: z.array(WorkoutStepSchema).max(LIMITS.MAX_STEPS).default([]),
     blocks: z.array(WorkoutBlockSchema).min(1).max(LIMITS.MAX_BLOCKS),
     cooldown: z.array(WorkoutStepSchema).max(LIMITS.MAX_STEPS).default([]),

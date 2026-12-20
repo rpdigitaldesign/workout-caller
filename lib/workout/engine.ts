@@ -1,4 +1,4 @@
-import type { Workout, WorkoutStep } from './schema';
+import { DEFAULT_SWITCH_SECONDS, type Workout, type WorkoutStep } from './schema';
 import { applyAdjustment, type RemainingAdjustment } from './adjust';
 
 /**
@@ -46,6 +46,11 @@ export interface Segment {
   /** How many rounds that block has; null outside blocks. */
   blockRounds: number | null;
   blockName: string | null;
+  /** 'left' / 'right' for the two halves of a timed both-sides exercise; 'each' when one segment covers both. */
+  side?: 'left' | 'right' | 'each' | null;
+  /** A pause to change sides (a rest, but not one the exercise is over after). */
+  isSwitch?: boolean;
+  notes?: string | null;
 }
 
 /** Where a segment sits: which round of which block (all null in the warm-up and cool-down). */
@@ -97,6 +102,7 @@ function toSegment(step: WorkoutStep, origin: SegmentOrigin, place: Place, seq: 
     reps: step.reps,
     weightLb: step.weightLb ?? null,
     announce: step.announce,
+    notes: step.notes,
     stepId: step.id,
     ...place,
   };
@@ -143,8 +149,22 @@ export function buildSegments(workout: Workout): Segment[] {
     if (seconds !== null && seconds > 0) segments.push(restSegment(origin, seconds, place, kind, seq++));
   }
 
+  /** One exercise: a single segment, or left / switch / right for a timed both-sides one. */
+  function pushExercise(step: WorkoutStep, origin: SegmentOrigin, place: Place) {
+    if (!step.eachSide) {
+      segments.push(toSegment(step, origin, place, seq++));
+    } else if (step.durationSeconds === null) {
+      segments.push({ ...toSegment(step, origin, place, seq++), side: 'each' });
+    } else {
+      segments.push({ ...toSegment(step, origin, place, seq++), side: 'left' });
+      const pause = step.switchSeconds ?? DEFAULT_SWITCH_SECONDS;
+      if (pause > 0) segments.push({ ...restSegment(origin, pause, place, 'rest', seq++), name: 'Switch sides', isSwitch: true });
+      segments.push({ ...toSegment(step, origin, place, seq++), side: 'right' });
+    }
+  }
+
   for (const step of workout.warmup) {
-    segments.push(toSegment(step, 'warmup', OUTSIDE_BLOCKS, seq++));
+    pushExercise(step, 'warmup', OUTSIDE_BLOCKS);
     pushRest('warmup', step.restAfterSeconds, OUTSIDE_BLOCKS);
   }
 
@@ -153,7 +173,7 @@ export function buildSegments(workout: Workout): Segment[] {
     for (let round = 1; round <= block.rounds; round++) {
       const place: Place = { roundNumber: round, blockNumber: b + 1, blockRounds: block.rounds, blockName: block.name };
       block.steps.forEach((step, i) => {
-        segments.push(toSegment(step, 'main', place, seq++));
+        pushExercise(step, 'main', place);
         if (i < block.steps.length - 1) pushRest('main', step.restAfterSeconds, place);
         else if (round < block.rounds) pushRest('main', block.roundRestSeconds, place, 'roundRest');
         else if (!isLastThing) pushRest('main', block.restAfterSeconds, place);
@@ -162,7 +182,7 @@ export function buildSegments(workout: Workout): Segment[] {
   });
 
   workout.cooldown.forEach((step, i) => {
-    segments.push(toSegment(step, 'cooldown', OUTSIDE_BLOCKS, seq++));
+    pushExercise(step, 'cooldown', OUTSIDE_BLOCKS);
     if (i < workout.cooldown.length - 1) pushRest('cooldown', step.restAfterSeconds, OUTSIDE_BLOCKS);
   });
 

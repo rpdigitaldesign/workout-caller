@@ -22,9 +22,11 @@ function isAffected(segment: Segment, index: number, adjustment: RemainingAdjust
   return segment.kind === 'exercise' && segment.stepId === adjustment.stepId && index > adjustment.afterIndex;
 }
 
-/** How many sets of this exercise are still to come after `afterIndex`. */
+/** How many more rounds of this exercise are still to come after `afterIndex` (left + right count once). */
 export function countRemaining(segments: Segment[], stepId: string, afterIndex: number): number {
-  return segments.filter((s, i) => isAffected(s, i, { stepId, afterIndex, reps: null, durationSeconds: null, weightLb: null })).length;
+  const probe = { stepId, afterIndex, reps: null, durationSeconds: null, weightLb: null };
+  const rounds = new Set(segments.filter((s, i) => isAffected(s, i, probe)).map((s) => `${s.origin}:${s.roundNumber ?? 0}`));
+  return rounds.size;
 }
 
 /** Returns a new segment list with the adjustment applied; never changes the input. */

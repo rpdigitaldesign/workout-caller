@@ -1,5 +1,6 @@
 import type { TimerSnapshot } from '@/lib/workout/engine';
 import { formatDuration } from '@/lib/workout/duration';
+import { segmentTitle } from '@/lib/workout/nextUp';
 import { Button } from '@/components/ui/Button';
 
 export function PauseOverlay({
@@ -18,7 +19,7 @@ export function PauseOverlay({
       <p className="text-3xl font-extrabold uppercase tracking-widest text-warn short:text-xl">Paused</p>
       {snapshot.currentSegment && (
         <div className="min-h-0">
-          <p className="line-clamp-2 text-xl text-text-muted short:text-base">{snapshot.currentSegment.name}</p>
+          <p className="line-clamp-2 text-xl text-text-muted short:text-base">{segmentTitle(snapshot.currentSegment)}</p>
           {seconds !== null && (
             <p className="text-5xl font-bold tabular-nums short:text-3xl">{formatDuration(seconds)}</p>
           )}

@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { TypeDot } from '@/components/ui/TypeBadge';
+import { workoutType } from '@/lib/workout/types';
 import { Sheet } from '@/components/ui/Sheet';
 import { Button } from '@/components/ui/Button';
 import { ScheduleSheet } from './ScheduleSheet';
@@ -63,6 +65,7 @@ export function QuickAddSheet({ open, date, onClose, onScheduled }: { open: bool
             onClick={() => setSelected(t)}
             className="focus-ring rounded-lg border border-border bg-surface-raised px-3 py-2.5 text-left hover:bg-border"
           >
+            <TypeDot type={workoutType(t.workout)} />
             {t.workout.title}
           </button>
         ))}

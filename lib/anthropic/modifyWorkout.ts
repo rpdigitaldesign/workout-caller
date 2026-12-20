@@ -5,7 +5,13 @@ import { callClaudeWithTool, ClaudeRateLimitError } from './toolCall';
 import { AnthropicUnavailableError } from './client';
 import { MODIFY_WORKOUT_SYSTEM_PROMPT } from './prompts';
 import { fromFlat, toFlat, type FlatWorkout } from '@/lib/workout/blocks';
+import { workoutType } from '@/lib/workout/types';
 import { LIMITS, WorkoutSchema, type ModifyWorkoutResult, type Workout, type WorkoutStep } from '@/lib/workout/schema';
+
+/** The AI never sees left/right settings, so an exercise keeps them by name, wherever it moved. */
+function sideSettings(step: WorkoutStep | undefined): Pick<WorkoutStep, 'eachSide' | 'switchSeconds'> {
+  return step?.eachSide === undefined ? {} : { eachSide: step.eachSide, switchSeconds: step.switchSeconds };
+}
 
 /**
  * Re-attaches ids for the modified workout, preferring to keep an
@@ -30,11 +36,13 @@ function attachIds(ai: AiWorkout, original: FlatWorkout): FlatWorkout {
         weightLb: originalAtSamePosition && originalAtSamePosition.id === keepId ? originalAtSamePosition.weightLb : null,
         notes: s.notes ?? null,
         announce: null,
+        ...sideSettings(originalSteps.find((o) => o.name === s.name)),
       };
     });
 
   return {
     title: ai.title,
+    type: original.type,
     rounds: ai.rounds,
     roundRestSeconds: ai.roundRestSeconds ?? null,
     warmup: withIds(ai.warmup, original.warmup),
@@ -63,6 +71,9 @@ export async function modifyWorkoutWithInstruction(
 
   // The AI only understands a single list of exercises, so a workout with several blocks
   // is refused rather than silently flattened.
+  if (workoutType(originalWorkout) !== 'strength') {
+    return { ok: false, error: 'invalid_ai_output', message: 'AI changes are only available for strength workouts. Use Edit instead.' };
+  }
   const flatOriginal = toFlat(originalWorkout);
   if (!flatOriginal) {
     return {
